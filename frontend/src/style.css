@@ -1,0 +1,26 @@
+@import 'tailwindcss';
+@plugin 'daisyui' { themes: autumn --default; logs: false; }
+
+.desk { --ink: #202d28; --paper: #faf8f2; --line: #d8d8cc; --leaf: #275546; min-height: 100dvh; color: var(--ink); background: var(--paper); font: 16px/1.55 system-ui, sans-serif; }
+.mast { display: flex; align-items: center; gap: .65rem; padding: .8rem clamp(1rem,4vw,4rem); border-bottom: 1px solid var(--line); font: 600 1.6rem Georgia, serif; }
+.mark,.seal { display: inline-grid; place-items: center; background: var(--leaf); color: #fff6dc; border-radius: .55rem; }
+.mark { width: 2.15rem; height: 2.15rem; } .seal { width: 1.5rem; height: 1.5rem; }
+.mast-note { margin-left: auto; font: .8rem system-ui; color: #52605a; }
+.workspace { display: grid; grid-template-columns: minmax(13rem,17rem) minmax(0,48rem); gap: clamp(2rem,6vw,7rem); max-width: 85rem; margin: auto; padding: clamp(1rem,4vw,4rem); align-items: start; }
+.shelf { background: #efefe5; border: 1px solid var(--line); padding: 1.35rem; border-radius: .8rem; }
+.desk small { font: 650 .68rem/1.5 system-ui; letter-spacing: .14em; color: #52645b; }
+.shelf h2,.source-panel h2 { font: 1.8rem/1.1 Georgia, serif; margin: .55rem 0 1.5rem; }
+.shelf h3 { font-weight: 650; margin: 1.4rem 0 .8rem; border-top: 1px solid var(--line); padding-top: 1.2rem; }
+.shelf label { display: grid; gap: .3rem; font-size: .82rem; margin-bottom: .8rem; }
+.shelf :is(.input,.select,.file-input) { width: 100%; background-color: var(--paper); } .file-input { font-size: .75rem; }
+.upload { width: 100%; } .shelf [role=status] { font-size: .85rem; overflow-wrap: anywhere; }
+.folio,.sample-bar { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+.folio .badge { max-width: 55%; overflow: hidden; } .reader h1 { font: 500 clamp(3.2rem,7vw,5.4rem)/1 Georgia, serif; letter-spacing: -.06em; margin: 1rem 0 .5rem; }
+.intro,.sample-bar,.chat-header { color: #53635b; } .intro { margin-bottom: 1.6rem; } .sample-bar { border-block: 1px solid var(--line); padding: .45rem 0; font-size: .78rem; }
+.exchange { margin: 1.3rem 0; } .chat-header { font-size: .78rem; font-weight: 650; margin-bottom: .35rem; gap: .5rem; }
+.chat-bubble { overflow-wrap: anywhere; height: auto; } .question { background: #dce8dd; color: #193a2d; } .response { background: white; color: var(--ink); border: 1px solid var(--line); padding: 1rem 1.25rem; max-width: 96%; } .response::before { display: none; }
+.answer { font: 1.12rem/1.65 Georgia, serif; } .answer :is(p,ol,ul,pre)+* { margin-top: .7em; } .answer ul,.answer ol { padding-left: 1.3em; list-style: revert; } .answer pre { overflow: auto; } .answer a { text-decoration: underline; }
+.references { border-top: 1px solid var(--line); padding-top: .7rem; margin-top: .9rem; } .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .35rem 0; } .chips .btn { white-space: normal; height: auto; padding-block: .25rem; color: var(--leaf); }
+.composer { position: sticky; bottom: 0; background: var(--paper); padding: .7rem 0; z-index: 1; } .composer form { display: flex; gap: .7rem; align-items: center; padding: .55rem; background: white; border: 1px solid #98ad9e; border-radius: .85rem; box-shadow: 0 3px 16px #193a2d0d; } .composer input { min-width: 0; flex: 1; padding: .5rem; } .send:not(:disabled) { background: var(--leaf); color: white; }
+.source-panel { justify-items: end; } .source-panel .modal-box { width: min(100%,28rem); height: 100%; max-height: none; border-radius: 0; background: var(--paper); padding: 2rem; overflow-wrap: anywhere; } .source-panel blockquote { font: 1.25rem/1.65 Georgia, serif; margin: 1.5rem 0; border-left: 3px solid var(--leaf); padding-left: 1rem; white-space: pre-wrap; }
+@media(max-width: 750px) { .workspace { display: flex; flex-direction: column; gap: 1.2rem; } .reader,.shelf { width: 100%; } .reader { order: -1; } .source-panel { align-items: end; } .source-panel .modal-box { width: 100%; height: auto; max-height: 80dvh; border-radius: 1rem 1rem 0 0; } }

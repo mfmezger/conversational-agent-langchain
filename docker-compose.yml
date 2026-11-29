@@ -7,7 +7,6 @@ services:
       - ./logs:/logs
     depends_on:
       - qdrant
-      # - streamlit_app
     ports:
       - "8001:8001"
     env_file:
@@ -16,7 +15,7 @@ services:
       - QDRANT_URL=http://qdrant
       - PHOENIX_COLLECTOR_ENDPOINT=http://phoenix:6006/v1/traces
 
-  streamlit_app:
+  frontend:
     build:
       context: .
       dockerfile: Dockerfile.frontend
@@ -25,8 +24,6 @@ services:
       - agent
     ports:
       - "8501:8501"
-    environment:
-      - BACKEND_HOST=agent
 
   qdrant:
     image: qdrant/qdrant:latest

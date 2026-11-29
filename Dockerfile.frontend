@@ -1,18 +1,12 @@
-FROM ghcr.io/astral-sh/uv:python3.13-bookworm
+FROM node:24-alpine AS build
+WORKDIR /ui
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/index.html frontend/vite.config.ts frontend/tsconfig.json ./
+COPY frontend/src ./src
+RUN npm run build
 
-# Set working directory
-WORKDIR /app
-
-# Copy dependency files first for caching
-COPY frontend/pyproject.toml frontend/uv.lock ./
-
-# Install dependencies
-RUN uv sync --frozen --no-dev
-
-# Copy the rest of the frontend code
-COPY frontend/ .
-
-# Expose port
+FROM nginx:stable-alpine
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /ui/dist /usr/share/nginx/html
 EXPOSE 8501
-
-CMD ["uv", "run", "streamlit", "run", "assistant.py", "--theme.base=dark"]
