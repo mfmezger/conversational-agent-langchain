@@ -16,7 +16,7 @@ class SearchResponse(BaseModel):
     """The request parameters for explaining the output."""
 
     text: str = Field(..., title="Text", description="The text of the document.")
-    page: int = Field(..., title="Page", description="The page of the document.")
+    page: int | None = Field(None, title="Page", description="The page of the document. Text files have none.")
     source: str = Field(..., title="Source", description="The source of the document.")
 
 

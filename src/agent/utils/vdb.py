@@ -13,6 +13,8 @@ from agent.utils.config import Config
 _sparse_embeddings = FastEmbedSparse(model_name="Qdrant/bm25")
 _vector_store_cache: dict[str, QdrantVectorStore] = {}
 
+SCROLL_PAGE_SIZE = 1000
+
 settings = Config()
 
 with warnings.catch_warnings():
@@ -124,6 +126,31 @@ def generate_collection(collection_name: str, embeddings_size: int) -> None:
         sparse_vectors_config=client.get_fastembed_sparse_vector_params(),
     )
     logger.info(f"SUCCESS: Collection {collection_name} created.")
+
+
+def find_points_by_source(collection_name: str, sources: list[str]) -> list[models.ExtendedPointId]:
+    """Return the ids of all points that belong to one of the sources."""
+    client = load_vec_db_conn()
+    source_filter = models.Filter(must=[models.FieldCondition(key="metadata.source", match=models.MatchAny(any=sources))])
+    ids: list[models.ExtendedPointId] = []
+    offset = None
+    while True:
+        points, offset = client.scroll(
+            collection_name=collection_name,
+            scroll_filter=source_filter,
+            limit=SCROLL_PAGE_SIZE,
+            offset=offset,
+            with_payload=False,
+            with_vectors=False,
+        )
+        ids.extend(point.id for point in points)
+        if offset is None:
+            return ids
+
+
+def delete_points(collection_name: str, ids: list[models.ExtendedPointId]) -> None:
+    """Delete points by id."""
+    load_vec_db_conn().delete(collection_name=collection_name, points_selector=models.PointIdsList(points=ids))
 
 
 async def delete_documents_by_source(collection_name: str, source: str) -> UpdateResult:
