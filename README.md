@@ -153,6 +153,10 @@ This project uses [Phoenix](https://github.com/Arize-AI/phoenix) for tracing and
 
 Semantic search is an advanced search technique that aims to understand the meaning and context of a user's query, rather than matching keywords. It involves natural language processing (NLP) and machine learning algorithms to analyze and interpret user intent, synonyms, relationships between words, and the structure of content. By considering these factors, semantic search improves the accuracy and relevance of search results, providing a more intuitive and personalized user experience.
 
+### Updating Documents
+
+A document is identified by its file name within a collection. Uploading a file again replaces the old version. The old version is only removed after the new one is stored, so it stays searchable if the upload fails.
+
 ### Hybrid Search
 
 For Hybrid Search the BM25 FastEmbed from Qdrant is used.

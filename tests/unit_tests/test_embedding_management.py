@@ -13,7 +13,9 @@ def mock_config():
 
 @pytest.fixture
 def mock_init_vdb():
-    with patch("agent.backend.services.embedding_management.init_vdb") as mock_vdb:
+    with patch("agent.backend.services.embedding_management.init_vdb") as mock_vdb, patch(
+        "agent.backend.services.embedding_management.find_points_by_source", return_value=[]
+    ):
         yield mock_vdb
 
 @pytest.fixture
@@ -76,6 +78,7 @@ def test_embed_documents_txt(mock_splitter_cls, mock_loader_cls, embedding_servi
 
     # Assertions
     mock_loader_cls.assert_called_once()
+    embedding_service.vector_db.add_texts.assert_not_called()
 
 def test_embed_documents_invalid_extension(embedding_service):
     with pytest.raises(ValueError, match="File ending not supported."):

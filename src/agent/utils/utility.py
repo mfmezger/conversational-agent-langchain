@@ -1,6 +1,5 @@
 """Utility module."""
 
-import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -82,25 +81,6 @@ def convert_qdrant_result_to_retrieval_results(docs: list) -> list[RetrievalResu
 
     """
     return [RetrievalResults(document=doc[0].page_content, score=doc[1], metadata=doc[0].metadata) for doc in docs]
-
-
-def create_tmp_folder() -> str:
-    """Creates a temporary folder for files to store.
-
-    Returns
-    -------
-        str: The directory name.
-
-    """
-    # Create a temporary folder to save the files
-    tmp_dir = Path.cwd() / f"tmp_{uuid.uuid4()}"
-    try:
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-        logger.info(f"Created new folder {tmp_dir}.")
-    except ValueError as e:
-        logger.error(f"Failed to create directory {tmp_dir}. Error: {e}")
-        raise
-    return str(tmp_dir)
 
 
 def format_docs_for_citations(docs: Sequence[Document]) -> str:
