@@ -14,7 +14,7 @@ def mock_config():
 @pytest.fixture
 def mock_init_vdb():
     with patch("agent.backend.services.embedding_management.init_vdb") as mock_vdb, patch(
-        "agent.backend.services.embedding_management.find_points_by_source", return_value=[]
+        "agent.backend.services.embedding_management.find_points_by_source", return_value={}
     ):
         yield mock_vdb
 

@@ -1,10 +1,14 @@
 """The shared path of all uploads into the vector database."""
 
+import shutil
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
+from loguru import logger
+
 from agent.backend.services.embedding_management import EmbeddingManagement
+from agent.data_model.response_data_model import Outcome
 
 
 class InvalidFileNameError(ValueError):
@@ -21,7 +25,7 @@ def validate_file_name(name: str) -> None:
         raise InvalidFileNameError(msg)
 
 
-def ingest_files(files: Sequence[tuple[str, bytes]], collection_name: str, file_ending: str) -> None:
+def ingest_files(files: Sequence[tuple[str, bytes]], collection_name: str, file_ending: str, *, replace: bool = False) -> dict[str, Outcome]:
     """Write the files to a temporary folder, embed them and remove the folder again.
 
     This blocks. Call it in a thread from async code.
@@ -31,20 +35,42 @@ def ingest_files(files: Sequence[tuple[str, bytes]], collection_name: str, file_
         files (Sequence[tuple[str, bytes]]): Name and content of each file.
         collection_name (str): Name of the Qdrant Collection.
         file_ending (str): File ending of the documents.
+        replace (bool): Replace documents that are already in the collection.
+
+    Returns:
+    -------
+        dict[str, Outcome]: What happened to each file, by name.
 
     Raises:
     ------
-        InvalidFileNameError: If a name is not a plain file name or is used twice. Nothing is written or embedded then.
+        InvalidFileNameError: If a name is not a plain file name, has another ending or is used twice. Nothing is written
+            or embedded then.
+        DocumentExistsError: If a document exists and `replace` is not set. Nothing is changed then.
+        OldVersionRemainsError: If the new versions are stored but the old ones could not be removed.
 
     """
     for name, _ in files:
         validate_file_name(name)
+        if not name.endswith(file_ending):
+            msg = f"{name!r} does not end with {file_ending!r}."
+            raise InvalidFileNameError(msg)
     if len({name for name, _ in files}) < len(files):
         msg = "Two files have the same name."
         raise InvalidFileNameError(msg)
 
     service = EmbeddingManagement(collection_name=collection_name)
-    with tempfile.TemporaryDirectory(prefix="ingestion_") as directory:
+    directory = tempfile.mkdtemp(prefix="ingestion_")
+    try:
         for name, content in files:
             (Path(directory) / name).write_bytes(content)
-        service.embed_documents(directory=directory, file_ending=file_ending)
+        return service.embed_documents(directory=directory, file_ending=file_ending, replace=replace)
+    finally:
+        _remove(directory)
+
+
+def _remove(directory: str) -> None:
+    """Remove the folder. A failure is only logged: the documents are stored by now, or their own error matters more."""
+    try:
+        shutil.rmtree(directory)
+    except OSError:
+        logger.exception(f"Could not remove the uploaded files in {directory}")

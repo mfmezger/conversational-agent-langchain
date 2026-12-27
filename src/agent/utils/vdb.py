@@ -128,11 +128,11 @@ def generate_collection(collection_name: str, embeddings_size: int) -> None:
     logger.info(f"SUCCESS: Collection {collection_name} created.")
 
 
-def find_points_by_source(collection_name: str, sources: list[str]) -> list[models.ExtendedPointId]:
-    """Return the ids of all points that belong to one of the sources."""
+def find_points_by_source(collection_name: str, sources: list[str]) -> dict[str, list[models.ExtendedPointId]]:
+    """Return the ids of all points that belong to one of the sources. Sources without points are left out."""
     client = load_vec_db_conn()
     source_filter = models.Filter(must=[models.FieldCondition(key="metadata.source", match=models.MatchAny(any=sources))])
-    ids: list[models.ExtendedPointId] = []
+    ids: dict[str, list[models.ExtendedPointId]] = {}
     offset = None
     while True:
         points, offset = client.scroll(
@@ -140,10 +140,11 @@ def find_points_by_source(collection_name: str, sources: list[str]) -> list[mode
             scroll_filter=source_filter,
             limit=SCROLL_PAGE_SIZE,
             offset=offset,
-            with_payload=False,
+            with_payload=["metadata.source"],
             with_vectors=False,
         )
-        ids.extend(point.id for point in points)
+        for point in points:
+            ids.setdefault((point.payload or {})["metadata"]["source"], []).append(point.id)
         if offset is None:
             return ids
 
