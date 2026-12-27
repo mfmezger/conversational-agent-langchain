@@ -27,9 +27,9 @@ class AgentClient:
             async for line in response.aiter_lines():
                 yield line
 
-    async def upload_documents(self, files: list[tuple], collection_name: str = "default", file_ending: str = ".pdf") -> httpx.Response:
+    async def upload_documents(self, files: list[tuple], collection_name: str = "default", file_ending: str = ".pdf", *, replace: bool = False) -> httpx.Response:
         """Upload documents to the backend."""
-        params = {"collection_name": collection_name, "file_ending": file_ending}
+        params = {"collection_name": collection_name, "file_ending": file_ending, "replace": replace}
         # httpx handles files differently than requests
         # files list of tuples (name, (filename, content, content_type))
         async with httpx.AsyncClient(timeout=6000.0) as client:

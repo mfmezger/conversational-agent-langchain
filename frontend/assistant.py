@@ -123,6 +123,27 @@ def handle_rag_response(prompt: str) -> None:
     asyncio.run(handle_rag_response_async(prompt))
 
 
+def show_outcomes(outcomes: dict[str, str]) -> None:
+    """Show what an upload did to each file."""
+    messages = {
+        "added": (st.success, "Added"),
+        "replaced": (st.success, "Replaced"),
+        "kept_old_version": (st.warning, "No text found, the old version is still searchable"),
+        "no_text": (st.warning, "No text found, nothing was stored"),
+    }
+    for outcome, (show, label) in messages.items():
+        if files := [name for name, result in outcomes.items() if result == outcome]:
+            show(f"{label}: {', '.join(files)}")
+
+
+def error_detail(response: httpx.Response) -> str:
+    """Return the backend's explanation of an error."""
+    try:
+        return str(response.json()["detail"])
+    except (ValueError, KeyError, TypeError):
+        return f"HTTP {response.status_code}"
+
+
 def sidebar() -> None:
     """Create the sidebar for document ingestion."""
     with st.sidebar:
@@ -131,6 +152,7 @@ def sidebar() -> None:
         file_ending = st.selectbox("Document Type", options=[".pdf", ".txt"])
 
         uploaded_files = st.file_uploader("Choose files", type=["pdf"] if file_ending == ".pdf" else ["txt"], accept_multiple_files=True)
+        replace = st.checkbox("Replace existing documents", help="Removes the old version of documents with the same name, whoever uploaded them.")
 
         if st.button("Upload & Embed"):
             if uploaded_files:
@@ -139,14 +161,14 @@ def sidebar() -> None:
                         files = [("files", (file.name, file, file.type)) for file in uploaded_files]
 
                         # Run async upload
-                        response = asyncio.run(client.upload_documents(files=files, collection_name=collection_name, file_ending=file_ending))
+                        response = asyncio.run(client.upload_documents(files=files, collection_name=collection_name, file_ending=file_ending, replace=replace))
                         response.raise_for_status()
 
-                        st.success(f"Successfully uploaded {len(uploaded_files)} files!")
+                        show_outcomes(response.json()["outcomes"])
                         logger.info(f"Uploaded {len(uploaded_files)} files to collection {collection_name}")
 
                     except httpx.HTTPStatusError as err:
-                        st.error(f"Error uploading files: {err}")
+                        st.error(f"Error uploading files: {error_detail(err.response)}")
                         logger.error(f"Upload error: {err}")
                     except Exception as e:
                         st.error(f"An unexpected error occurred: {e}")

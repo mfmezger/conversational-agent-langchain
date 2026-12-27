@@ -155,7 +155,11 @@ Semantic search is an advanced search technique that aims to understand the mean
 
 ### Updating Documents
 
-A document is identified by its file name within a collection. Uploading a file again replaces the old version. The old version is only removed after the new one is stored, so it stays searchable if the upload fails.
+A document is identified by its file name within a collection. Uploading a file that is already there fails with `409` and changes nothing, unless you pass `replace=true`. The old version is then removed after the new one is stored, so it stays searchable if the upload fails.
+
+The response says for each file what happened (`outcomes`): `added`, `replaced`, `kept_old_version` (the new file has no text, so the old version is **still searchable**) or `no_text`. To remove a document, delete it instead of uploading an empty one.
+
+The API does not know who uploaded a document. Whoever can upload to a collection can replace everything in it, so give people who must not replace each other's documents separate collections and restrict access to them in front of the API.
 
 ### Hybrid Search
 

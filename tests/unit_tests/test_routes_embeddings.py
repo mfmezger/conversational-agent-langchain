@@ -53,10 +53,10 @@ def stored(qdrant: QdrantClient) -> Callable[[], list[tuple[str, str]]]:
     return read
 
 
-def upload(client, *files: tuple[str, str]):
+def upload(client, *files: tuple[str, str], replace: bool = False):
     return client.post(
         "/embeddings/documents",
-        params={"collection_name": COLLECTION, "file_ending": ".txt"},
+        params={"collection_name": COLLECTION, "file_ending": ".txt", "replace": replace},
         files=[("files", (name, text.encode(), "text/plain")) for name, text in files],
     )
 
@@ -69,7 +69,7 @@ def test_uploads_are_stored_and_leave_no_files(client, stored, upload_dir: Path)
     response = upload(client, ("a.txt", "first"), ("My Übersicht (1).txt", "second"))
 
     assert response.status_code == 200
-    assert response.json() == {"status": "success", "files": ["a.txt", "My Übersicht (1).txt"]}
+    assert response.json() == {"status": "success", "files": ["a.txt", "My Übersicht (1).txt"], "outcomes": {"a.txt": "added", "My Übersicht (1).txt": "added"}}
     assert stored() == [("My Übersicht (1).txt", "second"), ("a.txt", "first")]
     assert list(upload_dir.iterdir()) == []
 
@@ -77,7 +77,7 @@ def test_uploads_are_stored_and_leave_no_files(client, stored, upload_dir: Path)
 def test_text_is_stored_under_its_name(client, stored, upload_dir: Path) -> None:
     response = embed_text(client, "文档", "hello")
 
-    assert response.json() == {"status": "success", "files": ["文档"]}
+    assert response.json() == {"status": "success", "files": ["文档"], "outcomes": {"文档": "added"}}
     assert stored() == [("文档.txt", "hello")]
     assert list(upload_dir.iterdir()) == []
 
@@ -108,8 +108,9 @@ def test_uploading_again_replaces_only_that_document(client, stored, monkeypatch
     upload(client, ("a.txt", long), ("b.txt", "other"))
     assert len(stored()) > 5
 
-    assert upload(client, ("a.txt", "new")).status_code == 200
-    assert stored() == [("a.txt", "new"), ("b.txt", "other")]
+    response = upload(client, ("a.txt", "new"), ("c.txt", "more"), replace=True)
+    assert response.json()["outcomes"] == {"a.txt": "replaced", "c.txt": "added"}
+    assert stored() == [("a.txt", "new"), ("b.txt", "other"), ("c.txt", "more")]
 
 
 def test_the_old_version_survives_a_failed_upload(client, stored, upload_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -125,7 +126,7 @@ def test_the_old_version_survives_a_failed_upload(client, stored, upload_dir: Pa
 
     with monkeypatch.context() as patched:
         patched.setattr(DeterministicFakeEmbedding, "embed_documents", fail)
-        response = upload(client, ("a.txt", "new"))
+        response = upload(client, ("a.txt", "new"), replace=True)
 
     assert response.status_code == 500
     assert response.json()["detail"] == "Failed to embed the documents."
@@ -135,5 +136,69 @@ def test_the_old_version_survives_a_failed_upload(client, stored, upload_dir: Pa
 
 def test_an_empty_file_does_not_remove_the_old_version(client, stored) -> None:
     upload(client, ("a.txt", "old"))
-    assert upload(client, ("a.txt", "")).status_code == 200
-    assert stored() == [("a.txt", "old")]
+    response = upload(client, ("a.txt", ""), ("b.txt", " "), ("c.txt", "text"), replace=True)
+    assert response.json()["outcomes"] == {"a.txt": "kept_old_version", "b.txt": "no_text", "c.txt": "added"}
+    assert stored() == [("a.txt", "old"), ("c.txt", "text")]
+
+
+def test_an_existing_document_is_only_replaced_on_request(client, stored) -> None:
+    upload(client, ("a.txt", "old"))
+    embed_text(client, "note", "old")
+
+    response = upload(client, ("a.txt", "new"), ("b.txt", "other"))
+    assert response.status_code == 409
+    assert "a.txt" in response.json()["detail"]
+    assert "b.txt" not in response.json()["detail"]
+    assert embed_text(client, "note", "new").status_code == 409
+    assert stored() == [("a.txt", "old"), ("note.txt", "old")]
+
+
+def test_a_file_with_another_ending_is_rejected(client, stored) -> None:
+    assert upload(client, ("a.pdf", "text")).status_code == 400
+    assert stored() == []
+
+
+def test_a_partly_stored_upload_is_removed_again(client, stored, monkeypatch: pytest.MonkeyPatch) -> None:
+    add = QdrantVectorStore.add_texts
+
+    def fail_late(self: QdrantVectorStore, *args: object, **kwargs: object) -> None:
+        add(self, *args, **kwargs)
+        raise RuntimeError("connection lost")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(QdrantVectorStore, "add_texts", fail_late)
+        assert upload(client, ("a.txt", "new")).status_code == 500
+
+    assert stored() == []
+    assert upload(client, ("a.txt", "new")).status_code == 200
+
+
+def test_the_error_says_so_if_only_the_old_version_could_not_be_removed(client, stored, monkeypatch: pytest.MonkeyPatch) -> None:
+    upload(client, ("a.txt", "old"))
+
+    def fail(*_: object, **__: object) -> None:
+        raise RuntimeError("connection lost")
+
+    with monkeypatch.context() as patched:
+        patched.setattr("agent.backend.services.embedding_management.delete_points", fail)
+        response = upload(client, ("a.txt", "new"), replace=True)
+
+    assert response.status_code == 500
+    assert "The new version is stored" in response.json()["detail"]
+    assert stored() == [("a.txt", "new"), ("a.txt", "old")]
+    assert upload(client, ("a.txt", "new"), replace=True).status_code == 200
+    assert stored() == [("a.txt", "new")]
+
+
+def test_a_failed_cleanup_does_not_turn_a_replacement_into_an_error(client, stored, monkeypatch: pytest.MonkeyPatch) -> None:
+    upload(client, ("a.txt", "old"))
+
+    def fail(_: str) -> None:
+        raise PermissionError("busy")
+
+    monkeypatch.setattr("agent.backend.services.ingestion.shutil.rmtree", fail)
+    response = upload(client, ("a.txt", "new"), replace=True)
+
+    assert response.status_code == 200
+    assert response.json()["outcomes"] == {"a.txt": "replaced"}
+    assert stored() == [("a.txt", "new")]

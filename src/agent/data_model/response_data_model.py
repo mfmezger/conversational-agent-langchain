@@ -1,6 +1,6 @@
 """Script that contains the Pydantic Models for the Rest API Response."""
 
-from enum import Enum
+from enum import Enum, StrEnum
 
 from pydantic import BaseModel, Field
 
@@ -20,11 +20,23 @@ class SearchResponse(BaseModel):
     source: str = Field(..., title="Source", description="The source of the document.")
 
 
+class Outcome(StrEnum):
+    """What an upload did to a document."""
+
+    ADDED = "added"
+    REPLACED = "replaced"
+    KEPT_OLD_VERSION = "kept_old_version"
+    """The new file has no text, so the old version is still searchable."""
+    NO_TEXT = "no_text"
+    """The file has no text and there is no old version."""
+
+
 class EmbeddingResponse(BaseModel):
     """The Response for the Embedding endpoint."""
 
     status: Status = Field(Status.SUCCESS, title="Status", description="The status of the request.")
-    files: list[str] = Field([], title="Files", description="The list of files that were embedded.")
+    files: list[str] = Field([], title="Files", description="The files that were uploaded.")
+    outcomes: dict[str, Outcome] = Field({}, title="Outcomes", description="What the upload did to each file.")
 
 
 class QAResponse(BaseModel):
