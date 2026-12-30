@@ -223,7 +223,7 @@ npm ci --prefix frontend
 make start_frontend
 ```
 
-Open http://localhost:8501. Start FastAPI in another terminal with `make start_backend` (port 8001), or set `BACKEND_URL` for Vite. Docker serves the built UI through nginx and proxies the upload and streaming endpoints to the agent. Conversations and citations are kept separately per collection, in memory until the page reloads.
+Open `http://localhost:8501`. Start FastAPI in another terminal with `make start_backend` (port 8001), or set `BACKEND_URL` for Vite. Docker serves the built UI through nginx and proxies the upload, streaming and read-only collection endpoints to the agent. Conversations and citations are kept separately per collection, in memory until the page reloads.
 
 To verify the frontend without API keys: `cd frontend && npm run build && npx playwright install chromium && npm test`.
 
