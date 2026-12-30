@@ -60,18 +60,20 @@ class EmbeddingManagement:
             OldVersionRemainsError: If the new versions are stored but the old ones could not be removed.
 
         """
+        # Match the ending in any case, so that REPORT.PDF is loaded too.
+        pattern = "*" + "".join(f"[{char.lower()}{char.upper()}]" if char.isalpha() else char for char in file_ending)
         # TODO: refactor to use markdownit
         if file_ending == ".pdf":
-            loader = DirectoryLoader(directory, glob="*" + file_ending, loader_cls=PyPDFium2Loader)
+            loader = DirectoryLoader(directory, glob=pattern, loader_cls=PyPDFium2Loader)
         elif file_ending == ".txt":
-            loader = DirectoryLoader(directory, glob="*" + file_ending, loader_cls=TextLoader)
+            loader = DirectoryLoader(directory, glob=pattern, loader_cls=TextLoader)
         else:
             msg = "File ending not supported."
             raise ValueError(msg)
 
         splitter = RecursiveCharacterTextSplitter(chunk_size=750, chunk_overlap=200, length_function=len, separators=["\n\n", "\n", ".", "!"])
 
-        names = sorted(path.name for path in Path(directory).glob("*" + file_ending))
+        names = sorted(path.name for path in Path(directory).glob(pattern))
         old_points = find_points_by_source(self.collection_name, sources=names) if names else {}
         if old_points and not replace:
             msg = f"Already in the collection: {', '.join(sorted(old_points))}"

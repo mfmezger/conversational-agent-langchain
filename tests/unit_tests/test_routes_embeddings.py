@@ -97,6 +97,21 @@ def test_a_text_name_with_a_path_is_rejected(client, stored) -> None:
     assert stored() == []
 
 
+def test_a_hidden_file_is_rejected_instead_of_losing_its_text(client, stored) -> None:
+    assert upload(client, (".notes.txt", "text")).status_code == 400
+    assert embed_text(client, "", "text").status_code == 400
+    assert stored() == []
+
+
+def test_the_file_ending_may_be_upper_case(client, stored) -> None:
+    response = upload(client, ("REPORT.TXT", "old"), ("b.txt", "other"))
+    assert response.json()["outcomes"] == {"REPORT.TXT": "added", "b.txt": "added"}
+
+    assert upload(client, ("REPORT.TXT", "new")).status_code == 409
+    assert upload(client, ("REPORT.TXT", "new"), replace=True).json()["outcomes"] == {"REPORT.TXT": "replaced"}
+    assert stored() == [("REPORT.TXT", "new"), ("b.txt", "other")]
+
+
 def test_two_files_with_the_same_name_are_rejected(client, stored) -> None:
     assert upload(client, ("a.txt", "one"), ("a.txt", "two")).status_code == 400
     assert stored() == []

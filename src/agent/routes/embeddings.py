@@ -52,8 +52,8 @@ async def post_embed_documents(
     """Embed the uploaded documents.
 
     - **collection_name**: The target collection for the document embeddings.
-    - **files**: A list of uploaded files. The names must not contain a path.
-    - **file_ending**: The file extension all documents must have.
+    - **files**: A list of uploaded files. The names must not contain a path or start with a dot.
+    - **file_ending**: The file extension all documents must have, in upper or lower case.
     - **replace**: Replace documents of the same name. Without it, the request fails with 409 if one exists.
 
     `outcomes` in the response says for each file whether it was added, replaced an old version or had no text.
