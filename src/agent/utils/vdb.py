@@ -10,6 +10,7 @@ from qdrant_client.http.models.models import UpdateResult
 
 from agent.utils.config import Config
 
+_SPARSE_VECTOR_NAME = "fast-sparse-bm25"
 _sparse_embeddings = FastEmbedSparse(model_name="Qdrant/bm25")
 _vector_store_cache: dict[str, QdrantVectorStore] = {}
 
@@ -57,7 +58,7 @@ def init_vdb(collection_name: str, embedding: Embeddings) -> QdrantVectorStore:
         embedding=embedding,
         sparse_embedding=_sparse_embeddings,
         retrieval_mode=RetrievalMode.HYBRID,
-        sparse_vector_name="fast-sparse-bm25",
+        sparse_vector_name=_SPARSE_VECTOR_NAME,
     )
     logger.info("SUCCESS: Qdrant DB initialized.")
 
@@ -109,6 +110,16 @@ def initialize_vector_db(collection_name: str, embeddings_size: int) -> None:
         generate_collection(collection_name=collection_name, embeddings_size=embeddings_size)
 
 
+def _sparse_vectors_config() -> dict[str, models.SparseVectorParams]:
+    """Return the BM25 sparse vector config, which needs the IDF modifier."""
+    return {
+        _SPARSE_VECTOR_NAME: models.SparseVectorParams(
+            index=models.SparseIndexParams(),
+            modifier=models.Modifier.IDF,
+        )
+    }
+
+
 def generate_collection(collection_name: str, embeddings_size: int) -> None:
     """Generate a collection for a given backend.
 
@@ -119,11 +130,10 @@ def generate_collection(collection_name: str, embeddings_size: int) -> None:
 
     """
     client = load_vec_db_conn()
-    client.set_sparse_model(embedding_model_name="Qdrant/bm25")
     client.create_collection(
         collection_name=collection_name,
         vectors_config=models.VectorParams(size=embeddings_size, distance=models.Distance.COSINE),
-        sparse_vectors_config=client.get_fastembed_sparse_vector_params(),
+        sparse_vectors_config=_sparse_vectors_config(),
     )
     logger.info(f"SUCCESS: Collection {collection_name} created.")
 
@@ -195,11 +205,10 @@ async def generate_collection_async(collection_name: str, embeddings_size: int) 
 
     """
     client = get_async_qdrant_client()
-    client.set_sparse_model(embedding_model_name="Qdrant/bm25")
     await client.create_collection(
         collection_name=collection_name,
         vectors_config=models.VectorParams(size=embeddings_size, distance=models.Distance.COSINE),
-        sparse_vectors_config=client.get_fastembed_sparse_vector_params(),
+        sparse_vectors_config=_sparse_vectors_config(),
     )
     logger.info(f"SUCCESS: Collection {collection_name} created.")
 

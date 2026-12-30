@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "Frontend for Conversational Agent"
 requires-python = ">=3.13"
 dependencies = [
-    "loguru>=0.7.3",
+    "loguru>=0.8.0",
     "requests>=2.34.2",
-    "streamlit>=1.66.0",
-    "httpx>=0.28.1",
+    "streamlit>=1.69.0",
+    "httpx>=0.29.0",
 ]
