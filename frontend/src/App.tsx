@@ -231,7 +231,7 @@ function App() {
       if (mine !== loading) return;
       const next = names.includes(name) ? name : names.includes('default') ? 'default' : names[0];
       setCollections(names);
-      if (!next) { setVolumes([]); setNotice('Es gibt noch keine Sammlung.'); return; }
+      if (!next) { setNotice('Es gibt noch keine Sammlung.'); return; }
       const list = await listVolumes(next);
       if (mine !== loading) return;
       setCollection(next); setVolumes(list); setNotice(''); room?.fill(list);
@@ -296,7 +296,7 @@ function App() {
     }
   }
   function openSheet(p: Passage, el: HTMLElement) {
-    void openBook(p.source, el.getBoundingClientRect(), { page: p.page, text: p.text, mark: current() ? evidence(p.text, current()!.plain) : undefined });
+    void openBook(p.source, el.getBoundingClientRect(), { page: p.page, start: p.start, text: p.text, mark: current() ? evidence(p.text, current()!.plain) : undefined });
   }
   function openSpine(b: Book) { const r = room!.rect(b); void openBook(b.source, new DOMRect(r.x, r.y, r.w, r.h)); }
 
@@ -378,6 +378,7 @@ function App() {
           <For each={past()}>{t => <button type="button" onClick={() => void reopen(t)}>{t.question}</button>}</For></div></Show>
       </section>
       <section class="sheets" aria-label="Quellen" style={{ '--rows': Math.max(1, Math.ceil((turn()?.passages.length ?? 0) / 2) - 1) }}>
+        <Show when={!writing() && !turn()?.passages.length}><p class="none">Dazu steht nichts im Regal.</p></Show>
         <For each={turn()?.passages ?? []}>{(p, i) => <article data-p={i()} role="button" tabindex="0" aria-label={`${titleOf(p.source)} aufschlagen`}
           class={['sheet', { on: lit(i()), unused: !writing() && used().size > 0 && !used().has(i()), solo: slot(i()).solo }]}
           style={{ '--row': slot(i()).row, '--col': slot(i()).col, rotate: `${TILT[i() % TILT.length]}deg` }}

@@ -1,6 +1,6 @@
 export type Message = { role: 'user' | 'assistant'; content: string };
-/** Eine Fundstelle. `page` zählt ab 0, Textdateien haben keine Seiten. */
-export type Passage = { source: string; page?: number; text: string };
+/** Eine Fundstelle. `page` zählt ab 0, Textdateien haben keine Seiten. `start` ist die Position auf der Seite in Unicode-Zeichen, ältere Bestände kennen sie nicht. */
+export type Passage = { source: string; page?: number; start?: number; text: string };
 export type Volume = { source: string; chunks: number };
 export type Leaf = { page: number | null; text: string };
 type Event = { type: 'content' | 'status'; data: string } | { type: 'citation'; data: Passage[] };
@@ -13,7 +13,7 @@ function parseEvent(line: string): Event {
   if ((type === 'status' || type === 'content') && typeof data === 'string') return { type, data };
   if (type === 'citation' && Array.isArray(data)) return { type, data: data.map(({ document, metadata }) => {
     const meta = metadata?.[0] ?? {};
-    return { source: meta.source ?? 'Dokument', page: meta.page ?? undefined, text: document.join('\n') };
+    return { source: meta.source ?? 'Dokument', page: meta.page ?? undefined, start: meta.start_index ?? undefined, text: document.join('\n') };
   }) };
   throw new Error('Unerwartetes Stream-Format.');
 }

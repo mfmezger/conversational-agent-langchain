@@ -87,11 +87,13 @@ test('ties citations to the right sentence and loads nothing from outside', asyn
     '**Das Dach ist flach [0]. Die Farbe ist blau.** Danach kommt nichts.',
     '„Es ist wirklich flach.“ [0] Die Wand ist rot.',
     '> Das Dach ist sehr flach [0].',
+    'Es bleibt flach [0]. 2026 kommt ein Umbau.',
+    '<b>Es bleibt so [0].</b> Die Tür ist grün.',
     '![x](https://example.com/a.png?q=geheim) <img src="https://example.com/b.png"> <b style="background:url(https://example.com/c.png)">Text</b> [0].',
   ].join('\n\n'))));
   await page.goto('/');
   await question(page).fill('Wie?'); await page.keyboard.press('Enter');
-  await expect(page.locator('.sentence.loose')).toHaveText(['Die Farbe ist blau.', 'Danach kommt nichts.', 'Die Wand ist rot.']);
+  await expect(page.locator('.sentence.loose')).toHaveText(['Die Farbe ist blau.', 'Danach kommt nichts.', 'Die Wand ist rot.', '2026 kommt ein Umbau.', 'Die Tür ist grün.']);
   await expect(page.locator('.answer strong')).toHaveText(['Das Dach ist flach.', 'Die Farbe ist blau.']);
   await expect(page.locator('.answer')).not.toContainText(/[*[]/);
   await expect(page.locator('.answer img, .answer [style]')).toHaveCount(0);
@@ -135,4 +137,36 @@ test('a slow book does not replace the one opened after it', async ({ page }) =>
   slow.open(); await late;
   await page.waitForTimeout(100);
   await expect(page.getByRole('dialog')).toContainText('Inhalt zwei.pdf');
+});
+
+test('highlights the cited occurrence when a text repeats on the page', async ({ page }) => {
+  await backend(page, { default: [{ source: 'garten.pdf', chunks: 1 }] });
+  const text = `🌿 Vorwort. ${passage.text} Nachtrag. ${passage.text}`;
+  // Das Backend zählt Zeichen, JavaScript zählt für das Blatt zwei.
+  const start = [...text.slice(0, text.lastIndexOf(passage.text))].length;
+  await page.route('**/api/rag/stream', route => route.fulfill({ contentType: 'application/x-ndjson',
+    body: line('citation', [{ document: [passage.text], metadata: [{ source: 'garten.pdf', page: 0, start_index: start }] }]) + line('content', 'Ja [0].') + line('status', 'Done.') }));
+  await page.route('**/documents/content?*', route => route.fulfill({ json: { source: 'garten.pdf', pages: [{ page: 0, text }] } }));
+  await page.goto('/');
+  await question(page).fill('Wie?'); await page.keyboard.press('Enter');
+  await page.locator('.sheet').click();
+  await expect(page.locator('.leaf-body .passage')).toHaveText(passage.text);
+  await expect(page.locator('.leaf-body > span').first()).toContainText('Nachtrag.');
+});
+
+test('asks nothing without a collection and says when nothing was found', async ({ page }) => {
+  const shelf: Record<string, { source: string; chunks: number }[]> = {};
+  await backend(page, shelf);
+  await page.goto('/');
+  await expect(page.getByRole('status')).toHaveText('Es gibt noch keine Sammlung.');
+  await question(page).fill('Wie?');
+  await expect(page.getByRole('button', { name: 'Fragen', exact: true })).toBeDisabled();
+  await expect(page.getByRole('status')).toHaveText('Es gibt noch keine Sammlung.');
+
+  shelf.default = [];
+  await page.route('**/api/rag/stream', route => route.fulfill(answer('Das weiß ich nicht.', [])));
+  await page.reload();
+  await expect(page.locator('.plate')).toHaveText('0 Bände');
+  await question(page).fill('Wie?'); await page.keyboard.press('Enter');
+  await expect(page.getByText('Dazu steht nichts im Regal.')).toBeVisible();
 });

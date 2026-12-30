@@ -2,10 +2,16 @@ import { createSignal, flush, For, Show } from 'solid-js';
 import { titleOf, type Leaf } from './api';
 import { flow } from './text';
 
-export type Opening = { source: string; pages: Leaf[]; at?: { page?: number; text: string; mark?: [number, number] }; from: DOMRect };
+export type Opening = { source: string; pages: Leaf[]; at?: { page?: number; start?: number; text: string; mark?: [number, number] }; from: DOMRect };
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE = 'cubic-bezier(.16,1,.3,1)';
+
+/** Steht derselbe Text mehrmals auf der Seite, zählt die gespeicherte Position. */
+function locate(page: string, text: string, start = 0) {
+  const at = [...page].slice(0, start).join('').length;
+  return page.startsWith(text, at) ? at : page.indexOf(text);
+}
 
 /** Ein aufgeschlagenes Buch. `ref` liefert die Funktion zum Öffnen. */
 export function Tome(props: { ref: (open: (o: Opening) => void) => void }) {
@@ -20,7 +26,7 @@ export function Tome(props: { ref: (open: (o: Opening) => void) => void }) {
 
   /** Zerlegt eine Seite in Text, Fundstelle und den passenden Satz darin. */
   function pieces(leaf: Leaf): { text: string; kind?: 'passage' | 'mark' }[] {
-    const at = cited(leaf), start = at ? leaf.text.indexOf(at.text) : -1;
+    const at = cited(leaf), start = at ? locate(leaf.text, at.text, at.start) : -1;
     if (!at || start < 0) return [{ text: leaf.text }];
     const end = start + at.text.length, [a, b] = at.mark ? [start + at.mark[0], start + at.mark[1]] : [end, end];
     return [

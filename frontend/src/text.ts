@@ -13,11 +13,13 @@ const segmenter = new Intl.Segmenter('de', { granularity: 'sentence' });
 const OPEN = /(?:^|[\s(])(?:bzw|ca|vgl|usw|etc|evtl|ggf|inkl|sog|bspw|Nr|Abs|Abb|Art|Kap|Bd|Hrsg|Dr|Prof|St|Mio|Mrd|al|vs|Fig|Eq|Sec|No|approx|\p{L}|\d{1,2})\.\s*$/iu;
 // Mitten in einem Link oder Bild ebenso wenig, auch wenn die Adresse ein Fragezeichen enthält.
 const LINK = /!\[$|\]\([^)\s]*$/;
+// Nach »[0].« endet ein Satz immer, auch wenn der nächste mit einer Zahl oder hinter einem Tag beginnt.
+const CLOSED = /(?<=\d\}?\][.!?…]["“”«»'’)*_]*(?:<\/\w+>)*\s+)(?=\S)/;
 
 /** Teilt einen Text lückenlos in Sätze. */
 function split(text: string): string[] {
   const parts: string[] = [];
-  for (const { segment } of segmenter.segment(text)) {
+  for (const { segment } of text.split(CLOSED).flatMap(t => [...segmenter.segment(t)])) {
     const last = parts.length - 1;
     if (last >= 0 && (LINK.test(parts[last]) || OPEN.test(parts[last].replace(CITE, '')) && !CITES.test(parts[last]) || !/\p{L}/u.test(segment.replace(CITE, '')))) parts[last] += segment;
     else parts.push(segment);

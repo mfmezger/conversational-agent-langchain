@@ -88,6 +88,7 @@ h1 { font: 400 clamp(2rem, 3.3vw, 3rem)/1.05 var(--display); color: var(--text);
 .sheet.solo { left: 22%; }
 .sheet.unused { filter: brightness(.55); }
 .sheet:hover, .sheet:focus-visible { z-index: 3; translate: 0 -4px; filter: none; }
+.none { color: var(--dim); }
 .excerpt { flex: 1; min-height: 0; position: relative; overflow: hidden; overflow-wrap: anywhere; white-space: pre-line; mask: linear-gradient(#000 82%, transparent); }
 .sheet.on { z-index: 2; background: var(--sheet-lit); translate: 0 -4px; box-shadow: 0 1px 1px #0006, 0 26px 50px -12px #000c, 0 0 90px #ffb65a30; }
 .sheet header { display: flex; justify-content: space-between; gap: 1rem; font: 600 1.08rem/1.25 var(--display); padding-bottom: .55rem; margin-bottom: .8rem; border-bottom: 1px solid #1a213855; }
