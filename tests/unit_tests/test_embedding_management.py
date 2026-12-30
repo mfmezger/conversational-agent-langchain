@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 from agent.backend.services.embedding_management import EmbeddingManagement
 from langchain_core.documents import Document
 
+
 @pytest.fixture
 def mock_config():
     with patch("agent.backend.services.embedding_management.config") as mock_cfg:
@@ -11,12 +12,15 @@ def mock_config():
         mock_cfg.embedding_size = 1024
         yield mock_cfg
 
+
 @pytest.fixture
 def mock_init_vdb():
-    with patch("agent.backend.services.embedding_management.init_vdb") as mock_vdb, patch(
-        "agent.backend.services.embedding_management.find_points_by_source", return_value={}
+    with (
+        patch("agent.backend.services.embedding_management.init_vdb") as mock_vdb,
+        patch("agent.backend.services.embedding_management.find_points_by_source", return_value={}),
     ):
         yield mock_vdb
+
 
 @pytest.fixture
 def mock_get_embedding_model():
@@ -24,9 +28,11 @@ def mock_get_embedding_model():
         mock_embed.return_value = MagicMock()
         yield mock_embed
 
+
 @pytest.fixture
 def embedding_service(mock_config, mock_init_vdb, mock_get_embedding_model):
     return EmbeddingManagement(collection_name="test_collection")
+
 
 def test_init_success(mock_config, mock_init_vdb, mock_get_embedding_model):
     service = EmbeddingManagement(collection_name="test_collection")
@@ -35,14 +41,16 @@ def test_init_success(mock_config, mock_init_vdb, mock_get_embedding_model):
     mock_get_embedding_model.assert_called_once_with(mock_config)
     mock_init_vdb.assert_called_once()
 
+
 def test_init_invalid_provider(mock_config):
     mock_config.embedding_provider = "unknown_provider"
 
     with pytest.raises(KeyError, match="No suitable embedding Model configured!"):
         EmbeddingManagement(collection_name="test_collection")
 
+
 @patch("agent.backend.services.embedding_management.DirectoryLoader")
-@patch("agent.backend.services.embedding_management.RecursiveCharacterTextSplitter")
+@patch("agent.backend.services.embedding_management.document_splitter")
 def test_embed_documents_pdf(mock_splitter_cls, mock_loader_cls, embedding_service):
     # Setup mocks
     mock_loader = MagicMock()
@@ -62,11 +70,12 @@ def test_embed_documents_pdf(mock_splitter_cls, mock_loader_cls, embedding_servi
     # Verify metadata processing (source path cleanup)
     call_args = embedding_service.vector_db.add_texts.call_args
     assert call_args is not None
-    metadatas = call_args.kwargs.get("metadatas") or call_args[1] # handle both keyword and positional args if needed, though code uses kwargs
+    metadatas = call_args.kwargs.get("metadatas") or call_args[1]  # handle both keyword and positional args if needed, though code uses kwargs
     assert metadatas[0]["source"] == "test.pdf"
 
+
 @patch("agent.backend.services.embedding_management.DirectoryLoader")
-@patch("agent.backend.services.embedding_management.RecursiveCharacterTextSplitter")
+@patch("agent.backend.services.embedding_management.document_splitter")
 def test_embed_documents_txt(mock_splitter_cls, mock_loader_cls, embedding_service):
     # Setup mocks
     mock_loader = MagicMock()
@@ -80,9 +89,11 @@ def test_embed_documents_txt(mock_splitter_cls, mock_loader_cls, embedding_servi
     mock_loader_cls.assert_called_once()
     embedding_service.vector_db.add_texts.assert_not_called()
 
+
 def test_embed_documents_invalid_extension(embedding_service):
     with pytest.raises(ValueError, match="File ending not supported."):
         embedding_service.embed_documents(directory="tests/resources/", file_ending=".docx")
+
 
 @patch("agent.backend.services.embedding_management.generate_collection")
 def test_create_collection(mock_generate_collection, embedding_service):

@@ -30,7 +30,6 @@ dependencies = [
     "pyfiglet>=1.0.4",
     "langchain-qdrant>=1.1.0",
     "aiofiles>=25.1.0",
-    "streamlit>=1.66.0",
     "langchain>=1.4.6",
     "langchain-litellm>=0.11.1",
     "flashrank>=0.2.10",

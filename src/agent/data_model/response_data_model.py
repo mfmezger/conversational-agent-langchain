@@ -39,6 +39,27 @@ class EmbeddingResponse(BaseModel):
     outcomes: dict[str, Outcome] = Field({}, title="Outcomes", description="What the upload did to each file.")
 
 
+class DocumentSummary(BaseModel):
+    """A document in a collection."""
+
+    source: str = Field(..., title="Source", description="The file name of the document.")
+    chunks: int = Field(..., title="Chunks", description="The number of stored chunks.")
+
+
+class DocumentPage(BaseModel):
+    """The text of one page."""
+
+    page: int | None = Field(None, title="Page", description="The page, starting at 0. Documents without pages have none.")
+    text: str = Field(..., title="Text", description="The text of the page.")
+
+
+class DocumentContent(BaseModel):
+    """The stored text of a document."""
+
+    source: str = Field(..., title="Source", description="The file name of the document.")
+    pages: list[DocumentPage] = Field(..., title="Pages", description="The pages that contain text, in order.")
+
+
 class QAResponse(BaseModel):
     """The Response for the QA endpoint."""
 

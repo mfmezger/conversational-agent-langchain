@@ -1,6 +1,7 @@
 """Vector Database Utilities."""
 
 import warnings
+from collections.abc import AsyncIterator
 
 from langchain_core.embeddings import Embeddings
 from langchain_qdrant import FastEmbedSparse, QdrantVectorStore, RetrievalMode
@@ -202,6 +203,40 @@ async def generate_collection_async(collection_name: str, embeddings_size: int) 
         sparse_vectors_config=client.get_fastembed_sparse_vector_params(),
     )
     logger.info(f"SUCCESS: Collection {collection_name} created.")
+
+
+async def list_collections() -> list[str]:
+    """Return the names of all collections."""
+    response = await get_async_qdrant_client().get_collections()
+    return sorted(collection.name for collection in response.collections)
+
+
+async def scroll_payloads(collection_name: str, *, source: str | None = None, fields: list[str] | None = None) -> AsyncIterator[dict]:
+    """Iterate over the payloads of a collection.
+
+    Args:
+    ----
+        collection_name (str): Name of the Collection
+        source (str | None): Only return chunks of this document.
+        fields (list[str] | None): Only load these payload fields.
+
+    """
+    client = get_async_qdrant_client()
+    scroll_filter = models.Filter(must=[models.FieldCondition(key="metadata.source", match=models.MatchValue(value=source))]) if source is not None else None
+    offset = None
+    while True:
+        points, offset = await client.scroll(
+            collection_name=collection_name,
+            scroll_filter=scroll_filter,
+            limit=SCROLL_PAGE_SIZE,
+            offset=offset,
+            with_payload=fields or True,
+            with_vectors=False,
+        )
+        for point in points:
+            yield point.payload or {}
+        if offset is None:
+            return
 
 
 def initialize_all_vector_dbs(config: Config) -> None:

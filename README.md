@@ -205,8 +205,7 @@ docker compose up qdrant
 To run the Backend use this command in the root directory:
 
 ```bash
-uv run uvicorn agent.api:app --reload
-```
+make start_backend
 ```
 
 To run the tests you can use this command:
@@ -217,11 +216,16 @@ uv run coverage run -m pytest -o log_cli=true -vvv tests
 
 ## Development Frontend
 
-To run the Frontend use this command in the root directory:
+The SolidJS 2 UI is a reading room: the documents of a collection stand on a shelf, and answers link every sentence to the passages it cites. Sentences without a citation stay dark. The highlighted sentence inside a passage is a guess based on shared words. It needs Node.js 22.12+ and npm. From the repository root:
 
 ```bash
-uv run streamlit run frontend/assistant.py --theme.base="dark"
+npm ci --prefix frontend
+make start_frontend
 ```
+
+Open `http://localhost:8501`. Start FastAPI in another terminal with `make start_backend` (port 8001), or set `BACKEND_URL` for Vite. Docker serves the built UI through nginx and proxies the upload, streaming and read-only collection endpoints to the agent. Conversations are kept in memory until the page reloads. Switching the collection starts a new one.
+
+To verify the frontend without API keys: `cd frontend && npm run build && npx playwright install chromium && npm test`.
 
 
 ## Qdrant API Key
