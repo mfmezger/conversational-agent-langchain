@@ -6,7 +6,7 @@ import '@fontsource-variable/literata/index.css';
 import './style.css';
 import { chat, listCollections, listVolumes, readVolume, titleOf, upload, type Message, type Passage, type Volume } from './api';
 import { Room, type Book } from './room';
-import { evidence, flow, parseAnswer, type Sentence } from './text';
+import { evidence, flow, parseAnswer, uncite, type Sentence } from './text';
 import { Tome, type Opening } from './Tome';
 
 /** `history` sind die Nachrichten davor. So lässt sich an jede frühere Frage wieder anknüpfen. */
@@ -35,10 +35,13 @@ function App() {
   const [spine, setSpine] = createSignal('');
   const [writing, setWriting] = createSignal(false);
   const [uploading, setUploading] = createSignal(false);
+  const [missing, setMissing] = createSignal<Room['missing']>('none');
   const [dragging, setDragging] = createSignal(false);
   let canvas!: HTMLCanvasElement, edge!: HTMLElement, threads!: SVGSVGElement, picker!: HTMLInputElement;
   let answer: HTMLElement | undefined, room: Room | undefined, openTome!: (o: Opening) => void;
   let abort = new AbortController(), pointed = 0, found: Book[] | undefined;
+  // Nur der jeweils letzte Ladevorgang darf etwas ändern.
+  let loading = 0, reading = 0;
 
   const blocks = createMemo(() => { const t = turn(); return t ? parseAnswer(t.answer, t.passages.length) : []; });
   const sentences = createMemo(() => blocks().flatMap(b => b.kind === 'raw' ? [] : b.sentences));
@@ -61,6 +64,8 @@ function App() {
   function frame(time: number) {
     if (!room) return;
     edge.style.transform = `translateY(${room.desk}px)`;
+    setMissing(room.missing);
+    if (still) { drawThreads(); return; }
     if (phase() === 'idle' && time - pointed > 4) {
       // Niemand da: Die Lampe wandert langsam allein am Regal entlang.
       room.target = { x: innerWidth * (.5 + .36 * Math.sin(time * .23)), y: room.shelf * (.55 + .27 * Math.sin(time * .37)) };
@@ -146,10 +151,10 @@ function App() {
   }
 
   /** Räumt den Tisch und legt die letzte Frage auf den Stapel. */
-  function clearTable(except?: Turn) {
-    abort.abort(); abort = new AbortController();
+  function clearTable() {
+    abort.abort(); abort = new AbortController(); reading++;
     const previous = turn();
-    if (previous?.complete) setPast(p => [previous, ...p.filter(t => t !== previous && t !== except)]);
+    if (previous?.complete) setPast(p => [previous, ...p.filter(t => t !== previous)]);
     setActive(undefined); setNotice(''); found = undefined; visiting = false; scrollTo({ top: 0 });
     if (room) { room.clear(); room.leanTo = 0; room.powerTo = 1; }
     return { previous, signal: abort.signal };
@@ -158,17 +163,17 @@ function App() {
   async function ask(question: string) {
     const { previous, signal } = clearTable();
     const history: Message[] = previous?.complete
-      ? [...previous.history, { role: 'user', content: previous.question }, { role: 'assistant', content: previous.answer }]
+      ? [...previous.history, { role: 'user', content: previous.question }, { role: 'assistant', content: uncite(previous.answer) }]
       : previous?.history ?? [];
-    let now: Turn = { question, history, answer: '', passages: [], complete: false }, laid = false, finished = false;
+    let now: Turn = { question, history, answer: '', passages: [], complete: false }, laid = false, finished = false, looked = false;
     const update = (patch: Partial<Turn>) => { now = { ...now, ...patch }; setTurn(now); };
     update({}); setWriting(true); setPrompt(question); setPhase('search'); setNotice('Das Licht sucht im Regal …');
     if (room) room.powerTo = 1.15;
     try {
       for await (const event of chat(collection(), [...history, { role: 'user', content: question }], signal)) {
         if (signal.aborted) return;
-        if (event.type === 'citation' && JSON.stringify(event.data) !== JSON.stringify(now.passages)) {
-          update({ passages: event.data });
+        if (event.type === 'citation' && (!looked || JSON.stringify(event.data) !== JSON.stringify(now.passages))) {
+          looked = true; update({ passages: event.data });
           if (!laid) {
             setNotice(event.data.length ? `${count(event.data.length, 'Stelle', 'Stellen')} gefunden, ich lese nach …` : 'Dazu steht nichts im Regal …');
             await visit(event.data, signal);
@@ -177,7 +182,7 @@ function App() {
         if (event.type === 'status') {
           finished = event.data === 'Done.';
           // Nach den ersten Treffern noch eine Suche: Das Backend hat die Frage umformuliert.
-          if (event.data === 'Searching documents...' && now.passages.length) { found = undefined; room?.clear(); setNotice('Das passte nicht. Ich suche mit anderen Worten …'); }
+          if (event.data === 'Searching documents...' && looked) { looked = false; found = undefined; room?.clear(); setNotice('Das passte nicht. Ich suche mit anderen Worten …'); }
         }
         if (event.type === 'content') {
           update({ answer: now.answer + event.data });
@@ -194,12 +199,13 @@ function App() {
     } catch (err) {
       if (signal.aborted) return;
       if (laid) update({ error: explain(err) });
-      else { setTurn(previous?.complete ? undefined : previous); setPhase('idle'); room?.clear(); setNotice(explain(err)); }
+      // Die letzte Frage bleibt im Hintergrund, damit ein neuer Versuch den Zusammenhang behält.
+      else { setTurn(previous); setPhase('idle'); room?.clear(); setNotice(explain(err)); }
     } finally { if (!signal.aborted) setWriting(false); }
   }
 
   async function reopen(old: Turn) {
-    const { signal } = clearTable(old);
+    const { signal } = clearTable();
     setWriting(true); setPhase('search'); setPrompt(old.question);
     await wait(350);
     if (signal.aborted) return;
@@ -218,35 +224,45 @@ function App() {
   // --- Bestand ------------------------------------------------------------
 
   async function load(name = collection()): Promise<void> {
+    const mine = ++loading;
+    setCollection(name); setVolumes(undefined); room?.fill([]);
     try {
       const names = await listCollections();
+      if (mine !== loading) return;
       const next = names.includes(name) ? name : names.includes('default') ? 'default' : names[0];
       setCollections(names);
       if (!next) { setVolumes([]); setNotice('Es gibt noch keine Sammlung.'); return; }
       const list = await listVolumes(next);
+      if (mine !== loading) return;
       setCollection(next); setVolumes(list); setNotice(''); room?.fill(list);
     } catch (err) {
+      if (mine !== loading) return;
       setNotice(`${explain(err)} Ich versuche es gleich noch einmal.`);
-      setTimeout(() => { if (!volumes()) void load(name); }, 4000);
+      setTimeout(() => { if (mine === loading) void load(name); }, 4000);
     }
   }
 
   async function add(files: File[]) {
-    if (uploading() || !files.length) return;
+    if (uploading() || !files.length || !collections().length) return;
+    const name = collection(), shelf = volumes();
+    if (!shelf) { setNotice('Das Regal wird noch eingeräumt. Versuch es gleich noch einmal.'); return; }
     const groups = new Map<string, File[]>();
     for (const f of files) {
       const ending = /\.(pdf|txt)$/i.exec(f.name)?.[0].toLowerCase();
       if (!ending) { setNotice(`»${f.name}« passt nicht ins Regal. Es nimmt nur .pdf und .txt.`); return; }
       groups.set(ending, [...groups.get(ending) ?? [], f]);
     }
-    const twice = files.find(f => volumes()?.some(v => v.source === f.name));
+    const twice = files.find(f => shelf.some(v => v.source === f.name));
     if (twice) { setNotice(`»${titleOf(twice.name)}« steht schon im Regal.`); return; }
     setUploading(true); setNotice(`${count(files.length, 'Buch wird', 'Bücher werden')} eingebunden …`);
     try {
-      for (const [ending, group] of groups) await upload(collection(), ending, group);
-      const list = await listVolumes(collection()), names = files.map(f => f.name), arrived = names.filter(n => list.some(v => v.source === n));
+      // PDFs und Textdateien gehen getrennt hoch. Scheitert eine Hälfte, steht die andere trotzdem im Regal.
+      const failed: string[] = [];
+      for (const [ending, group] of groups) await upload(name, ending, group).catch(err => { failed.push(explain(err)); });
+      const list = await listVolumes(name), names = files.map(f => f.name), arrived = names.filter(n => list.some(v => v.source === n));
       setVolumes(list); room?.fill(list, arrived); shelve(arrived);
-      setNotice(arrived.length === names.length ? '' : 'Mindestens eine Datei enthält keinen lesbaren Text.');
+      if (failed.length) setNotice([...failed, ...arrived.length ? [`${count(arrived.length, 'Buch steht', 'Bücher stehen')} trotzdem im Regal.`] : []].join(' '));
+      else setNotice(arrived.length === names.length ? '' : 'Mindestens eine Datei enthält keinen lesbaren Text.');
     } catch (err) { setNotice(explain(err)); }
     finally { setUploading(false); }
   }
@@ -269,8 +285,12 @@ function App() {
   }
 
   async function openBook(source: string, from: DOMRect, at?: Opening['at']) {
-    try { openTome({ source, from, at, pages: await readVolume(collection(), source) }); }
-    catch (err) {
+    const mine = ++reading;
+    try {
+      const pages = await readVolume(collection(), source);
+      if (mine === reading) openTome({ source, from, at, pages });
+    } catch (err) {
+      if (mine !== reading) return;
       // Die Fundstelle selbst liegt schon vor, also lieber sie zeigen als nichts.
       if (at) openTome({ source, from, at, pages: [{ page: at.page ?? null, text: at.text }] }); else setNotice(explain(err));
     }
@@ -285,7 +305,7 @@ function App() {
   function submit(e: SubmitEvent) {
     e.preventDefault();
     const q = prompt().trim();
-    if (q && !writing()) void ask(q);
+    if (q && !writing() && volumes()) void ask(q);
   }
   function point(e: PointerEvent) {
     if (phase() !== 'idle' || !room) return;
@@ -336,11 +356,11 @@ function App() {
       <Show when={collections().length > 1}><select aria-label="Sammlung" disabled={uploading()} value={collection()}
         onChange={e => { const name = e.currentTarget.value; home(); setPast([]); remember(name); void load(name); }}>
         <For each={collections()}>{c => <option value={c} selected={c === collection()}>{c}</option>}</For></select></Show>
-      <button type="button" class="add" disabled={uploading() || !collections().length} onClick={() => picker.click()}>Buch dazustellen</button>
+      <button type="button" class="add" disabled={uploading() || !collections().length || !volumes()} onClick={() => picker.click()}>Buch dazustellen</button>
       <input class="hidden" type="file" multiple accept=".pdf,.txt" tabindex="-1" aria-label="Dateien" ref={el => { picker = el; }}
         onChange={() => { const files = [...picker.files ?? []]; picker.value = ''; void add(files); }} />
     </header>
-    <Show when={phase() === 'idle'}><nav class="hidden" aria-label="Bestand"><For each={volumes() ?? []}>{v =>
+    <Show when={phase() === 'idle'}><nav class={missing() === 'none' ? 'hidden' : `stock ${missing()}`} aria-label="Bestand"><For each={volumes() ?? []}>{v =>
       <button type="button" onFocus={() => { const b = room?.find(v.source); if (b) { pointed = performance.now() / 1000; room!.aim(b); setSpine(b.title); } }}
         onClick={e => { const b = room?.find(v.source); if (b) openSpine(b); else void openBook(v.source, e.currentTarget.getBoundingClientRect()); }}>{titleOf(v.source)}</button>}</For></nav></Show>
 

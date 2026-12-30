@@ -54,6 +54,8 @@ test('answers with sources, opens a source and keeps the history', async ({ page
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Und die Decke?');
   expect(requests[1].messages).toHaveLength(3);
+  // Alte Nummern würden auf die Quellen der neuen Antwort zeigen.
+  expect(JSON.stringify(requests[1].messages)).not.toMatch(/\[\d/);
   expect(requests[1].messages[2]).toEqual({ role: 'user', content: 'Und die Decke?' });
 
   // Eine frühere Frage liegt mit Antwort und Quellen wieder auf dem Tisch.

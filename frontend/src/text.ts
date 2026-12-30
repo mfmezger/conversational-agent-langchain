@@ -11,28 +11,50 @@ const CITES = new RegExp(CITE.source);
 const segmenter = new Intl.Segmenter('de', { granularity: 'sentence' });
 // Hier endet kein Satz: Abkürzungen, Initialen und Ordnungszahlen wie »14. März«.
 const OPEN = /(?:^|[\s(])(?:bzw|ca|vgl|usw|etc|evtl|ggf|inkl|sog|bspw|Nr|Abs|Abb|Art|Kap|Bd|Hrsg|Dr|Prof|St|Mio|Mrd|al|vs|Fig|Eq|Sec|No|approx|\p{L}|\d{1,2})\.\s*$/iu;
+// Mitten in einem Link oder Bild ebenso wenig, auch wenn die Adresse ein Fragezeichen enthält.
+const LINK = /!\[$|\]\([^)\s]*$/;
 
 /** Teilt einen Text lückenlos in Sätze. */
 function split(text: string): string[] {
   const parts: string[] = [];
   for (const { segment } of segmenter.segment(text)) {
     const last = parts.length - 1;
-    if (last >= 0 && (OPEN.test(parts[last].replace(CITE, '')) && !CITES.test(parts[last]) || !/\p{L}/u.test(segment.replace(CITE, '')))) parts[last] += segment;
+    if (last >= 0 && (LINK.test(parts[last]) || OPEN.test(parts[last].replace(CITE, '')) && !CITES.test(parts[last]) || !/\p{L}/u.test(segment.replace(CITE, '')))) parts[last] += segment;
     else parts.push(segment);
   }
   return parts;
 }
-const clean = (html: string) => DOMPurify.sanitize(html);
+// Keine Bilder, Formulare oder Styles: Ein präpariertes Dokument könnte das Modell sonst dazu bringen, Inhalte an fremde Server zu schicken.
+const clean = (html: string) => DOMPurify.sanitize(html, {
+  ALLOWED_TAGS: ['a', 'b', 'blockquote', 'br', 'code', 'del', 'em', 'hr', 'i', 'p', 'pre', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tr'],
+  ALLOWED_ATTR: ['href', 'title'],
+});
+/** Ohne Quellennummern. Sie gelten nur für die Antwort, in der sie stehen. */
+export const uncite = (text: string) => text.replace(CITE, '');
+
+/** Läuft Fett oder Code über mehrere Sätze, bekommt jeder Satz seine eigene Auszeichnung. */
+function closeMarks(parts: string[]): string[] {
+  for (const mark of ['**', '`']) {
+    let open = false;
+    parts = parts.map(part => {
+      let text = part;
+      if (open) {
+        const rest = part.trimStart();
+        if (rest.startsWith(mark)) { text = ' ' + rest.slice(mark.length); open = false; } else text = mark + rest;
+      }
+      open = text.split(mark).length % 2 === 0;
+      return open ? text.trimEnd() + mark : text;
+    });
+  }
+  return parts;
+}
 
 function sentences(text: string, next: () => number, known: number, heading: boolean): Sentence[] {
-  // »Satz. [0]« gehört zu diesem Satz, nicht zum nächsten.
-  const moved = text.replace(/([.!?…])((?:\s*\[\$?\{?\d+(?:\s*,\s*\d+)*\}?\])+)/g, '$2$1');
-  let parts = split(moved);
-  // Eine Auszeichnung über Satzgrenzen hinweg ließe sich nicht getrennt darstellen.
-  if (parts.some(p => (p.match(/\*\*|`/g)?.length ?? 0) % 2)) parts = [moved];
-  return parts.map(part => {
+  // »Satz. [0]« und »„Satz.“ [0]« gehören zu diesem Satz, nicht zum nächsten.
+  const moved = text.replace(/([.!?…]["“”«»'’)*_]*)((?:\s*\[\$?\{?\d+(?:\s*,\s*\d+)*\}?\])+)/g, '$2$1');
+  return closeMarks(split(moved)).map(part => {
     const cites = [...part.matchAll(CITE)].flatMap(m => m[1].split(',').map(Number)).filter(n => n < known);
-    const plain = part.replace(CITE, '').trim();
+    const plain = uncite(part).trim();
     const label = heading || /:[*_]*$/.test(plain);
     return { i: next(), html: clean(marked.parseInline(plain, { async: false })), plain, cites: [...new Set(cites)], loose: !cites.length && !label };
   });
@@ -45,6 +67,7 @@ export function parseAnswer(markdown: string, known: number): Block[] {
   const walk = (tokens: Token[], kind: 'p' | 'li'): Block[] => tokens.flatMap((t): Block[] => {
     if (t.type === 'space') return [];
     if (t.type === 'list') return (t as Tokens.List).items.flatMap(item => walk(item.tokens, 'li'));
+    if (t.type === 'blockquote') return walk((t as Tokens.Blockquote).tokens, kind);
     if (t.type === 'paragraph' || t.type === 'text' || t.type === 'heading')
       return [{ kind: t.type === 'heading' ? 'h' : kind, sentences: sentences((t as Tokens.Text).text, next, known, t.type === 'heading') }];
     return [{ kind: 'raw', html: clean(marked.parser([t])) }];

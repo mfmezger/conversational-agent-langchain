@@ -127,17 +127,21 @@ export class Room {
 
   constructor(private canvas: HTMLCanvasElement, private still: boolean) {
     this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
-    if (this.gl) this.setup(this.gl);
+    try { if (this.gl) this.setup(this.gl); } catch (err) { console.error(err); this.gl = null; }
     this.resize();
     addEventListener('resize', () => this.resize(), { signal: this.abort.signal });
     this.raf = requestAnimationFrame(this.tick);
   }
+
+  /** Was das Regal nicht zeigen kann: alles ohne WebGL2, sonst Bände, für die der Platz fehlt. */
+  get missing(): 'all' | 'some' | 'none' { return !this.gl ? 'all' : this.books.length < this.volumes.length ? 'some' : 'none'; }
 
   dispose() { cancelAnimationFrame(this.raf); this.abort.abort(); }
 
   static topDesk = () => innerWidth < 820 ? 92 : 128;
 
   bookAt(x: number, y: number) {
+    if (!this.gl) return;
     const sy = y - this.desk + this.shelf;
     return this.books.find(b => x >= b.x && x < b.x + b.w && sy >= b.y && sy < b.y + b.h);
   }

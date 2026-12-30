@@ -33,8 +33,15 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 .add:hover, .edge select:hover { color: var(--lamp); }
 .add:disabled { opacity: .5; cursor: default; }
 
+/* Bestand als Liste, wenn das Regal nicht alles zeigen kann */
+.stock { position: fixed; z-index: 3; top: 0; inset-inline: 0; display: flex; gap: .3rem 1.8rem; padding: .7rem var(--gutter); overflow: auto; background: #0a1122d9; }
+.stock.all { flex-wrap: wrap; align-content: flex-start; max-height: 60dvh; }
+.stock button { flex: none; font: 400 1.1rem/1.5 var(--display); color: #b9c3de; }
+.stock button:hover { color: var(--lamp); }
+
 /* Frage */
-.ask { position: fixed; z-index: 4; inset-inline: 0; bottom: 0; top: 64dvh; padding: 4.4rem var(--gutter) 0; transition: top .8s var(--out), padding .8s var(--out); }
+.ask { position: fixed; z-index: 4; pointer-events: none; inset-inline: 0; bottom: 0; top: 64dvh; padding: 4.4rem var(--gutter) 0; transition: top .8s var(--out), padding .8s var(--out); }
+.ask > * { pointer-events: auto; }
 .ask form { display: flex; align-items: baseline; gap: 1.5rem; }
 .ask input { flex: 1; min-width: 0; font: 400 clamp(2.1rem, 5vw, 4.2rem)/1.15 var(--display); caret-color: var(--lamp); outline: none; padding-bottom: .1em; background: linear-gradient(var(--lamp), var(--lamp)) 0 100% / 0 2px no-repeat, linear-gradient(#39466b, #39466b) 0 100% / 100% 1px no-repeat; transition: background-size .6s var(--out), font-size .8s var(--out); }
 .ask input:focus { background-size: 100% 2px, 100% 1px; }
