@@ -9,7 +9,7 @@ def main() -> None:
     """Generating test collection and uploading data for testing."""
     # generate_collection(collection_name="asdf", embeddings_size=1536)
     vdb = EmbeddingManagement(collection_name="default")
-    vdb.embed_documents(directory="resources")
+    vdb.embed_documents(directory="resources", replace=True)
 
 
 if __name__ == "__main__":

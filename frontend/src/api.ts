@@ -24,6 +24,7 @@ async function request(path: string, init?: RequestInit) {
     throw new Error('Das Backend antwortet nicht.');
   });
   if (!response.ok) {
+    if (response.status === 409) throw new Error('Ein Buch mit diesem Namen steht schon im Regal.');
     const error = await response.json().catch(() => null);
     throw new Error(typeof error?.detail === 'string' ? error.detail : `Backend-Fehler (HTTP ${response.status})`);
   }

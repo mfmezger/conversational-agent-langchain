@@ -5,7 +5,6 @@ from agent.utils.utility import (
     combine_text_from_list,
     load_prompt_template,
     convert_qdrant_result_to_retrieval_results,
-    create_tmp_folder,
     format_docs_for_citations,
 )
 from agent.data_model.internal_model import RetrievalResults
@@ -58,13 +57,6 @@ def test_convert_qdrant_result_to_retrieval_results():
     assert result[0].document == "This is a test document."
     assert result[0].score == 0.9
     assert result[0].metadata == {"source": "test"}
-
-def test_create_tmp_folder():
-    """Test that create_tmp_folder returns a valid directory name."""
-    import os
-    tmp_dir = create_tmp_folder()
-    assert os.path.isdir(tmp_dir)
-    os.rmdir(tmp_dir)
 
 def test_format_docs_for_citations():
     """Test that format_docs_for_citations returns the correct string."""

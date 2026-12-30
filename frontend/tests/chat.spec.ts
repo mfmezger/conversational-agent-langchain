@@ -83,9 +83,9 @@ test('uploads by file type and shelves the new book', async ({ page }) => {
     const query = new URL(route.request().url()).searchParams;
     expect(query.get('collection_name')).toBe('papers');
     expect(query.get('file_ending')).toBe('.txt');
-    expect(route.request().postData()).toContain('filename="neu.txt"');
-    shelf.papers.push({ source: 'neu.txt', chunks: 2 });
-    await route.fulfill({ json: { status: 'success', files: ['neu.txt'] } });
+    expect(route.request().postData()).toContain('filename="neu.TXT"');
+    shelf.papers.push({ source: 'neu.TXT', chunks: 2 });
+    await route.fulfill({ json: { status: 'success', files: ['neu.TXT'] } });
   });
   await page.goto('/');
   await expect(page.locator('.plate')).toHaveText('1 Band');
@@ -94,8 +94,12 @@ test('uploads by file type and shelves the new book', async ({ page }) => {
   const file = (name: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('Text') });
   await page.getByLabel('Dateien').setInputFiles(file('bild.png'));
   await expect(page.getByRole('status')).toContainText('nur .pdf und .txt');
-  await page.getByLabel('Dateien').setInputFiles(file('neu.txt'));
+  await page.getByLabel('Dateien').setInputFiles(file('neu.TXT'));
   await expect(page.locator('.plate')).toHaveText('1 Band');
-  await page.getByLabel('Dateien').setInputFiles(file('neu.txt'));
-  await expect(page.getByRole('status')).toContainText('steht schon im Regal');
+  await page.getByLabel('Dateien').setInputFiles(file('neu.TXT'));
+  await expect(page.getByRole('status')).toContainText('»neu« steht schon im Regal');
+  await page.unroute('**/api/embeddings/documents?*');
+  await page.route('**/api/embeddings/documents?*', route => route.fulfill({ status: 409, json: { detail: 'Already in the collection' } }));
+  await page.getByLabel('Dateien').setInputFiles(file('fremd.txt'));
+  await expect(page.getByRole('status')).toContainText('Ein Buch mit diesem Namen steht schon im Regal');
 });

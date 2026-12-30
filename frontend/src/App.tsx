@@ -235,7 +235,7 @@ function App() {
     if (uploading() || !files.length) return;
     const groups = new Map<string, File[]>();
     for (const f of files) {
-      const ending = /\.(pdf|txt)$/.exec(f.name)?.[0];
+      const ending = /\.(pdf|txt)$/i.exec(f.name)?.[0].toLowerCase();
       if (!ending) { setNotice(`»${f.name}« passt nicht ins Regal. Es nimmt nur .pdf und .txt.`); return; }
       groups.set(ending, [...groups.get(ending) ?? [], f]);
     }

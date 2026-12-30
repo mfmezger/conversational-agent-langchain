@@ -21,6 +21,16 @@ def test_search_documents_found(mock_get_retriever, client) -> None:
 
 
 @patch("agent.routes.search.get_retriever")
+def test_search_finds_text_files_without_a_page(mock_get_retriever, client) -> None:
+    mock_get_retriever.return_value = FakeAsyncRetriever([FakeDoc(page_content="content", metadata={"source": "note.txt"})])
+
+    response = client.post("/semantic/search", json={"query": "test"})
+
+    assert response.status_code == 200
+    assert response.json() == snapshot([{"text": "content", "page": None, "source": "note.txt"}])
+
+
+@patch("agent.routes.search.get_retriever")
 def test_search_no_documents(mock_get_retriever, client) -> None:
     mock_get_retriever.return_value = FakeAsyncRetriever([])
 
