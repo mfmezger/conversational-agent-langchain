@@ -5,9 +5,9 @@ from uuid import uuid4
 
 from dotenv import load_dotenv
 from langchain_community.document_loaders import DirectoryLoader, PyPDFium2Loader, TextLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from loguru import logger
 
+from agent.backend.services.splitting import document_splitter
 from agent.data_model.response_data_model import Outcome
 from agent.utils.config import config
 from agent.utils.embeddings import get_embedding_model
@@ -71,15 +71,13 @@ class EmbeddingManagement:
             msg = "File ending not supported."
             raise ValueError(msg)
 
-        splitter = RecursiveCharacterTextSplitter(chunk_size=750, chunk_overlap=200, length_function=len, separators=["\n\n", "\n", ".", "!"], add_start_index=True)
-
         names = sorted(path.name for path in Path(directory).glob(pattern))
         old_points = find_points_by_source(self.collection_name, sources=names) if names else {}
         if old_points and not replace:
             msg = f"Already in the collection: {', '.join(sorted(old_points))}"
             raise DocumentExistsError(msg)
 
-        docs = [doc for doc in loader.load_and_split(splitter) if doc.page_content.strip()]
+        docs = [doc for doc in loader.load_and_split(document_splitter()) if doc.page_content.strip()]
 
         logger.info(f"Loaded {len(docs)} documents.")
         sources = {Path(doc.metadata["source"]).name for doc in docs}

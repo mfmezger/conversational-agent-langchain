@@ -31,7 +31,7 @@ async def get_documents(collection_name: str) -> list[DocumentSummary]:
 
 
 @router.get(path="/{collection_name}/documents/content", tags=["collection"])
-async def get_document_content(collection_name: str, source: str) -> DocumentContent:
+async def get_document_content(collection_name: str, source: Annotated[str, Query(min_length=1)]) -> DocumentContent:
     """Return the stored text of a document, page by page."""
     await _require_collection(collection_name)
     document = await read_document(collection_name, source)

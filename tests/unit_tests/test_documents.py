@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import asyncio
+import itertools
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from langchain_core.documents import Document
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from agent.backend.services.documents import _merge_chunks
+from agent.backend.services.splitting import document_splitter
+from agent.utils.vdb import scroll_payloads
 
 
 def _point(source: str, text: str = "", **metadata: object) -> SimpleNamespace:
@@ -26,11 +29,21 @@ def qdrant():
         yield client
 
 
-def test_merge_chunks_restores_the_split_text() -> None:
-    text = "\n\n".join(f"Absatz {i}. " + "Ein Satz über Wildblumen. " * 12 for i in range(9)).strip()
-    splitter = RecursiveCharacterTextSplitter(chunk_size=750, chunk_overlap=200, separators=["\n\n", "\n", ".", "!"], add_start_index=True)
-    chunks = [(doc.metadata["start_index"], doc.page_content) for doc in splitter.create_documents([text])]
-    assert len(chunks) > 2
+@pytest.mark.parametrize(
+    ("text", "overlaps"),
+    [
+        ("\n\n".join(f"Absatz {i}. " + "Ein Satz über Wildblumen. " * 12 for i in range(9)).strip(), False),
+        ("\n\n".join(f"Absatz {i} über Wildblumen auf dem Dach." for i in range(80)), True),
+        # A paragraph that repeats the end of the previous chunk
+        ("Anfang " + "a" * 693 + "Dieser Satz steht zweimal auf der Seite." + "\n\nDieser Satz steht zweimal auf der Seite.", False),
+        ("Anfang " + "a" * 693 + "Dieser Satz steht zweimal auf der Seite." + "\n\nDieser Satz steht zweimal auf der Seite.\n\n" + "b" * 700, False),
+        ("\n\n".join(["Immer derselbe Absatz."] * 120), True),
+    ],
+)
+def test_merge_chunks_restores_the_split_text(text: str, overlaps: bool) -> None:
+    chunks = [(doc.metadata["start_index"], doc.page_content) for doc in document_splitter().create_documents([text])]
+    assert len(chunks) > 1
+    assert any(start + len(chunk) > following for (start, chunk), (following, _) in itertools.pairwise(chunks)) == overlaps
 
     merged = _merge_chunks(chunks[::-1])
 
@@ -61,6 +74,21 @@ def test_document_content_is_ordered_by_page_and_position(qdrant, client) -> Non
 
     assert response.json() == {"source": "a.pdf", "pages": [{"page": 0, "text": "abcd"}, {"page": 1, "text": "zwei"}]}
     assert qdrant.scroll.await_args.kwargs["scroll_filter"].must[0].match.value == "a.pdf"
+
+
+def test_empty_source_never_reads_the_whole_collection(qdrant, client) -> None:
+    assert client.get("/collection/papers/documents/content", params={"source": ""}).status_code == 422
+    qdrant.scroll.assert_not_awaited()
+
+
+def test_scroll_payloads_filters_by_an_empty_source(qdrant) -> None:
+    qdrant.scroll.return_value = ([], None)
+
+    async def read() -> list[dict]:
+        return [payload async for payload in scroll_payloads("papers", source="")]
+
+    assert asyncio.run(read()) == []
+    assert qdrant.scroll.await_args.kwargs["scroll_filter"] is not None
 
 
 def test_missing_collection_and_document_return_404(qdrant, client) -> None:

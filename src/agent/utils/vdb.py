@@ -222,7 +222,7 @@ async def scroll_payloads(collection_name: str, *, source: str | None = None, fi
 
     """
     client = get_async_qdrant_client()
-    scroll_filter = models.Filter(must=[models.FieldCondition(key="metadata.source", match=models.MatchValue(value=source))]) if source else None
+    scroll_filter = models.Filter(must=[models.FieldCondition(key="metadata.source", match=models.MatchValue(value=source))]) if source is not None else None
     offset = None
     while True:
         points, offset = await client.scroll(
