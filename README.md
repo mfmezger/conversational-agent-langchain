@@ -208,7 +208,7 @@ uv run coverage run -m pytest -o log_cli=true -vvv tests
 
 ## Development Frontend
 
-The SolidJS 2 UI needs Node.js 22.12+ and npm. From the repository root:
+The SolidJS 2 UI is a reading room: the documents of a collection stand on a shelf, and answers link every sentence to the passages it cites. Sentences without a citation stay dark. The highlighted sentence inside a passage is a guess based on shared words. It needs Node.js 22.12+ and npm. From the repository root:
 
 ```bash
 npm ci --prefix frontend

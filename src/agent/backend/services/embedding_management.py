@@ -44,7 +44,7 @@ class EmbeddingManagement:
             msg = "File ending not supported."
             raise ValueError(msg)
 
-        splitter = RecursiveCharacterTextSplitter(chunk_size=750, chunk_overlap=200, length_function=len, separators=["\n\n", "\n", ".", "!"])
+        splitter = RecursiveCharacterTextSplitter(chunk_size=750, chunk_overlap=200, length_function=len, separators=["\n\n", "\n", ".", "!"], add_start_index=True)
 
         docs = loader.load_and_split(splitter)
 

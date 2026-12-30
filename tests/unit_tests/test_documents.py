@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+from agent.backend.services.documents import _merge_chunks
+
+
+def _point(source: str, text: str = "", **metadata: object) -> SimpleNamespace:
+    return SimpleNamespace(payload={"page_content": text, "metadata": {"source": source, **metadata}})
+
+
+@pytest.fixture
+def qdrant():
+    client = AsyncMock()
+    client.collection_exists.return_value = True
+    with (
+        patch("agent.utils.vdb.get_async_qdrant_client", return_value=client),
+        patch("agent.routes.collection.get_async_qdrant_client", return_value=client),
+    ):
+        yield client
+
+
+def test_merge_chunks_restores_the_split_text() -> None:
+    text = "\n\n".join(f"Absatz {i}. " + "Ein Satz über Wildblumen. " * 12 for i in range(9)).strip()
+    splitter = RecursiveCharacterTextSplitter(chunk_size=750, chunk_overlap=200, separators=["\n\n", "\n", ".", "!"], add_start_index=True)
+    chunks = [(doc.metadata["start_index"], doc.page_content) for doc in splitter.create_documents([text])]
+    assert len(chunks) > 2
+
+    merged = _merge_chunks(chunks[::-1])
+
+    assert merged.split() == text.split()
+    assert all(chunk in merged for _, chunk in chunks)
+
+
+def test_merge_chunks_keeps_chunks_without_start_index() -> None:
+    assert _merge_chunks([(None, "b"), (None, "a"), (None, "b")]) == "b\n\na"
+
+
+def test_list_documents_counts_chunks_across_scroll_pages(qdrant, client) -> None:
+    qdrant.scroll.side_effect = [([_point("b.pdf"), _point("a.txt")], "next"), ([_point("b.pdf")], None)]
+
+    response = client.get("/collection/papers/documents")
+
+    assert response.json() == [{"source": "a.txt", "chunks": 1}, {"source": "b.pdf", "chunks": 2}]
+    assert qdrant.scroll.await_args_list[1].kwargs["offset"] == "next"
+
+
+def test_document_content_is_ordered_by_page_and_position(qdrant, client) -> None:
+    qdrant.scroll.return_value = (
+        [_point("a.pdf", "zwei", page=1, start_index=0), _point("a.pdf", "bcd", page=0, start_index=1), _point("a.pdf", "ab", page=0, start_index=0)],
+        None,
+    )
+
+    response = client.get("/collection/papers/documents/content", params={"source": "a.pdf"})
+
+    assert response.json() == {"source": "a.pdf", "pages": [{"page": 0, "text": "abcd"}, {"page": 1, "text": "zwei"}]}
+    assert qdrant.scroll.await_args.kwargs["scroll_filter"].must[0].match.value == "a.pdf"
+
+
+def test_missing_collection_and_document_return_404(qdrant, client) -> None:
+    qdrant.scroll.return_value = ([], None)
+    assert client.get("/collection/papers/documents/content", params={"source": "x.pdf"}).status_code == 404
+
+    qdrant.collection_exists.return_value = False
+    assert client.get("/collection/papers/documents").status_code == 404
+
+
+def test_list_collections(qdrant, client) -> None:
+    qdrant.get_collections.return_value = SimpleNamespace(collections=[SimpleNamespace(name="b"), SimpleNamespace(name="a")])
+    assert client.get("/collection/").json() == ["a", "b"]
+
+
+def test_stream_sends_citations_before_the_answer(client) -> None:
+    docs = [Document(page_content="Beleg", metadata={"source": "a.pdf", "page": 0})]
+
+    async def events(*_args: object, **_kwargs: object):
+        yield {"event": "on_chain_end", "name": "reranker", "data": {"output": {"documents": docs}}, "metadata": {}}
+        yield {
+            "event": "on_chat_model_stream",
+            "name": "llm",
+            "data": {"chunk": SimpleNamespace(content="Ja [0].")},
+            "metadata": {"langgraph_node": "response_synthesizer"},
+        }
+        yield {"event": "on_chain_end", "name": "LangGraph", "data": {"output": {"documents": docs}}, "metadata": {}}
+
+    with patch("agent.routes.rag.graph") as graph:
+        graph.with_config.return_value.astream_events = events
+        response = client.post("/rag/stream", json={"messages": [{"role": "user", "content": "?"}], "collection_name": "papers"})
+
+    lines = [json.loads(line) for line in response.text.splitlines()]
+    assert [line["type"] for line in lines] == ["status", "citation", "content", "citation", "status"]
+    assert lines[1]["data"] == [{"document": ["Beleg"], "metadata": [{"source": "a.pdf", "page": 0}]}]
