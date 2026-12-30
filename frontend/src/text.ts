@@ -14,14 +14,16 @@ const OPEN = /(?:^|[\s(])(?:bzw|ca|vgl|usw|etc|evtl|ggf|inkl|sog|bspw|Nr|Abs|Abb
 // Mitten in einem Link oder Bild ebenso wenig, auch wenn die Adresse ein Fragezeichen enthält.
 const LINK = /!\[$|\]\([^)\s]*$/;
 // Nach »[0].« endet ein Satz immer, auch wenn der nächste mit einer Zahl oder hinter einem Tag beginnt.
-const CLOSED = /(?<=\d\}?\][.!?…]["“”«»'’)*_]*(?:<\/\w+>)*\s+)(?=\S)/;
+const CLOSERS = '(?:["“”«»\'’)*_]|</\\w+>)*';
+const CLOSED = new RegExp(`(?<=\\d\\}?\\]${CLOSERS}[.!?…]${CLOSERS}(?:\\s+|(?=<br)))(?=\\S)`);
+const TRAILING = new RegExp(`([.!?…]${CLOSERS})((?:\\s*\\[\\$?\\{?\\d+(?:\\s*,\\s*\\d+)*\\}?\\])+)`, 'g');
 
 /** Teilt einen Text lückenlos in Sätze. */
 function split(text: string): string[] {
   const parts: string[] = [];
-  for (const { segment } of text.split(CLOSED).flatMap(t => [...segmenter.segment(t)])) {
+  for (const { segment, fresh } of text.split(CLOSED).flatMap(t => [...segmenter.segment(t)].map((s, i) => ({ segment: s.segment, fresh: i === 0 && /[\p{L}\d]/u.test(s.segment) })))) {
     const last = parts.length - 1;
-    if (last >= 0 && (LINK.test(parts[last]) || OPEN.test(parts[last].replace(CITE, '')) && !CITES.test(parts[last]) || !/\p{L}/u.test(segment.replace(CITE, '')))) parts[last] += segment;
+    if (last >= 0 && !fresh && (LINK.test(parts[last]) || OPEN.test(parts[last].replace(CITE, '')) && !CITES.test(parts[last]) || !/\p{L}/u.test(segment.replace(CITE, '').replace(/<[^>]*>/g, '')))) parts[last] += segment;
     else parts.push(segment);
   }
   return parts;
@@ -53,7 +55,7 @@ function closeMarks(parts: string[]): string[] {
 
 function sentences(text: string, next: () => number, known: number, heading: boolean): Sentence[] {
   // »Satz. [0]« und »„Satz.“ [0]« gehören zu diesem Satz, nicht zum nächsten.
-  const moved = text.replace(/([.!?…]["“”«»'’)*_]*)((?:\s*\[\$?\{?\d+(?:\s*,\s*\d+)*\}?\])+)/g, '$2$1');
+  const moved = text.replace(TRAILING, '$2$1');
   return closeMarks(split(moved)).map(part => {
     const cites = [...part.matchAll(CITE)].flatMap(m => m[1].split(',').map(Number)).filter(n => n < known);
     const plain = uncite(part).trim();

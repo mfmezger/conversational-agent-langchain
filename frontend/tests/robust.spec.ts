@@ -89,12 +89,18 @@ test('ties citations to the right sentence and loads nothing from outside', asyn
     '> Das Dach ist sehr flach [0].',
     'Es bleibt flach [0]. 2026 kommt ein Umbau.',
     '<b>Es bleibt so [0].</b> Die Tür ist grün.',
+    '**Es ist flach [0]**. 2027 kommt eine Tür.',
+    '<b>Es ist flach [0]</b>. 2028 kommt ein Fenster.',
+    '<b>Es ist so.</b> [0] Der Boden ist grau.',
+    '<b>Es ist so [0]!</b> Der Keller ist nass.',
+    'Der Plan gilt [0]. 2029? Das ist offen.',
+    'Es ist so [0].<br>Das Tor ist zu.',
     '![x](https://example.com/a.png?q=geheim) <img src="https://example.com/b.png"> <b style="background:url(https://example.com/c.png)">Text</b> [0].',
   ].join('\n\n'))));
   await page.goto('/');
   await question(page).fill('Wie?'); await page.keyboard.press('Enter');
-  await expect(page.locator('.sentence.loose')).toHaveText(['Die Farbe ist blau.', 'Danach kommt nichts.', 'Die Wand ist rot.', '2026 kommt ein Umbau.', 'Die Tür ist grün.']);
-  await expect(page.locator('.answer strong')).toHaveText(['Das Dach ist flach.', 'Die Farbe ist blau.']);
+  await expect(page.locator('.sentence.loose')).toHaveText(['Die Farbe ist blau.', 'Danach kommt nichts.', 'Die Wand ist rot.', '2026 kommt ein Umbau.', 'Die Tür ist grün.', '2027 kommt eine Tür.', '2028 kommt ein Fenster.', 'Der Boden ist grau.', 'Der Keller ist nass.', '2029?', 'Das ist offen.', 'Das Tor ist zu.']);
+  await expect(page.locator('.answer strong')).toHaveText(['Das Dach ist flach.', 'Die Farbe ist blau.', 'Es ist flach']);
   await expect(page.locator('.answer')).not.toContainText(/[*[]/);
   await expect(page.locator('.answer img, .answer [style]')).toHaveCount(0);
   expect(outside).toEqual([]);
