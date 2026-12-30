@@ -53,10 +53,10 @@ def stored(qdrant: QdrantClient) -> Callable[[], list[tuple[str, str]]]:
     return read
 
 
-def upload(client, *files: tuple[str, str], replace: bool = False):
+def upload(client, *files: tuple[str, str], replace: bool = False, file_ending: str = ".txt"):
     return client.post(
         "/embeddings/documents",
-        params={"collection_name": COLLECTION, "file_ending": ".txt", "replace": replace},
+        params={"collection_name": COLLECTION, "file_ending": file_ending, "replace": replace},
         files=[("files", (name, text.encode(), "text/plain")) for name, text in files],
     )
 
@@ -112,6 +112,27 @@ def test_the_file_ending_may_be_upper_case(client, stored) -> None:
     assert stored() == [("REPORT.TXT", "new"), ("b.txt", "other")]
 
 
+def test_file_ending_parameter_is_case_insensitive(client, stored) -> None:
+    assert upload(client, ("a.txt", "text"), file_ending=".TXT").status_code == 200
+    assert stored() == [("a.txt", "text")]
+
+
+def test_unsupported_file_ending_is_rejected(client, stored) -> None:
+    assert upload(client, ("a.csv", "text"), file_ending=".csv").status_code == 400
+    assert stored() == []
+
+
+def test_case_variants_never_overwrite_each_other(client, stored, upload_dir: Path) -> None:
+    (upload_dir / "Probe").touch()
+    response = upload(client, ("Report.txt", "first"), ("report.txt", "second"))
+    if (upload_dir / "probe").exists():
+        assert response.status_code == 400
+        assert stored() == []
+    else:
+        assert response.status_code == 200
+        assert stored() == [("Report.txt", "first"), ("report.txt", "second")]
+
+
 def test_two_files_with_the_same_name_are_rejected(client, stored) -> None:
     assert upload(client, ("a.txt", "one"), ("a.txt", "two")).status_code == 400
     assert stored() == []
@@ -149,9 +170,11 @@ def test_the_old_version_survives_a_failed_upload(client, stored, upload_dir: Pa
     assert list(upload_dir.iterdir()) == []
 
 
-def test_an_empty_file_does_not_remove_the_old_version(client, stored) -> None:
+@pytest.mark.parametrize("length", [0, 749, 750, 751])
+def test_an_empty_file_does_not_remove_the_old_version(client, stored, length: int) -> None:
+    blank = " " * length
     upload(client, ("a.txt", "old"))
-    response = upload(client, ("a.txt", ""), ("b.txt", " "), ("c.txt", "text"), replace=True)
+    response = upload(client, ("a.txt", blank), ("b.txt", blank), ("c.txt", "text"), replace=True)
     assert response.json()["outcomes"] == {"a.txt": "kept_old_version", "b.txt": "no_text", "c.txt": "added"}
     assert stored() == [("a.txt", "old"), ("c.txt", "text")]
 

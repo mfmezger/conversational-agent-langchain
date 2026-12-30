@@ -50,9 +50,13 @@ def ingest_files(files: Sequence[tuple[str, bytes]], collection_name: str, file_
         OldVersionRemainsError: If the new versions are stored but the old ones could not be removed.
 
     """
+    file_ending = file_ending.lower()
+    if file_ending not in {".pdf", ".txt"}:
+        msg = f"Unsupported file ending: {file_ending!r}."
+        raise InvalidFileNameError(msg)
     for name, _ in files:
         validate_file_name(name)
-        if not name.lower().endswith(file_ending.lower()):
+        if not name.lower().endswith(file_ending):
             msg = f"{name!r} does not end with {file_ending!r}."
             raise InvalidFileNameError(msg)
     if len({name for name, _ in files}) < len(files):
@@ -63,7 +67,13 @@ def ingest_files(files: Sequence[tuple[str, bytes]], collection_name: str, file_
     directory = tempfile.mkdtemp(prefix="ingestion_")
     try:
         for name, content in files:
-            (Path(directory) / name).write_bytes(content)
+            # Distinct names can refer to the same file on a case-insensitive filesystem.
+            try:
+                with (Path(directory) / name).open("xb") as target:
+                    target.write(content)
+            except FileExistsError as e:
+                msg = f"File name {name!r} conflicts with another upload."
+                raise InvalidFileNameError(msg) from e
         return service.embed_documents(directory=directory, file_ending=file_ending, replace=replace)
     finally:
         _remove(directory)
