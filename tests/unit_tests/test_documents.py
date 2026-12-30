@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
+import random
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -37,6 +38,8 @@ def qdrant():
         # A paragraph that repeats the end of the previous chunk
         ("Anfang " + "a" * 693 + "Dieser Satz steht zweimal auf der Seite." + "\n\nDieser Satz steht zweimal auf der Seite.", False),
         ("Anfang " + "a" * 693 + "Dieser Satz steht zweimal auf der Seite." + "\n\nDieser Satz steht zweimal auf der Seite.\n\n" + "b" * 700, False),
+        ("Anfang " + "a" * 760 + "\n\n".join(["Dieser Satz steht dreimal auf der Seite."] * 3) + "\n\n" + "b" * 760, False),
+        ("a" * 737 + " Wolke.\nWolke.\nWolke.\n\n", False),
         ("\n\n".join(["Immer derselbe Absatz."] * 120), True),
     ],
 )
@@ -49,6 +52,19 @@ def test_merge_chunks_restores_the_split_text(text: str, overlaps: bool) -> None
 
     assert merged.split() == text.split()
     assert all(chunk in merged for _, chunk in chunks)
+
+
+def test_merge_chunks_restores_random_repetitive_texts() -> None:
+    for seed in range(300):
+        rng = random.Random(seed)  # noqa: S311
+        paragraphs = ["".join(rng.choice("ab .!") for _ in range(rng.choice([1, 20, 90, 300, 760]))) for _ in range(2)]
+        # Repeated paragraphs next to ones that are too long for a chunk are the hard case.
+        paragraphs += ["Dieser Satz steht mehrmals auf der Seite.", "a" * 760]
+        text = "".join(rng.choice(paragraphs) + rng.choice(["\n", "\n\n", "\n\n\n\n", " "]) for _ in range(rng.randint(2, 30)))
+        chunks = [(doc.metadata["start_index"], doc.page_content) for doc in document_splitter().create_documents([text])]
+
+        assert all(text.startswith(chunk, start) for start, chunk in chunks), seed
+        assert _merge_chunks(chunks).split() == text.split(), seed
 
 
 def test_merge_chunks_keeps_chunks_without_start_index() -> None:

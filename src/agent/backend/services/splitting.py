@@ -17,10 +17,9 @@ class PositionedTextSplitter(RecursiveCharacterTextSplitter):
         for text, metadata in zip(texts, metadatas or [{} for _ in texts], strict=True):
             end = 0
             for chunk in self.split_text(text):
-                # Every chunk reaches further than the one before. Only a match that does so can be the right one.
-                start = text.find(chunk, max(0, end - self._chunk_overlap, end - len(chunk) + 1))
-                if start < 0:
-                    start = text.find(chunk)
+                # Between two chunks there can only be whitespace. The last match that leaves no other gap loses no text.
+                gap = len(text) - end - len(text[end:].lstrip())
+                start = text.rfind(chunk, 0, end + gap + len(chunk))
                 end = max(end, start + len(chunk))
                 documents.append(Document(page_content=chunk, metadata={**metadata, "start_index": start}))
         return documents
