@@ -18,8 +18,10 @@ class PositionedTextSplitter(RecursiveCharacterTextSplitter):
             end = 0
             for chunk in self.split_text(text):
                 # Between two chunks there can only be whitespace. The last match that leaves no other gap loses no text.
-                gap = len(text) - end - len(text[end:].lstrip())
-                start = text.rfind(chunk, 0, end + gap + len(chunk))
+                latest = end
+                while text[latest : latest + 1].isspace():
+                    latest += 1
+                start = text.rfind(chunk, 0, latest + len(chunk))
                 end = max(end, start + len(chunk))
                 documents.append(Document(page_content=chunk, metadata={**metadata, "start_index": start}))
         return documents
