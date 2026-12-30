@@ -36,6 +36,18 @@ Alert #396 has no first-patched version recorded by GitHub. The updated PyJWT
 version is outside its reported affected range (`>=2.11.0,<=2.13.0`); this is a
 version-range check, not an independent verification of that advisory's fix.
 
+## Update 2026-12-30
+
+All constraints were reviewed during the full dependency upgrade. Only `h2`
+now enforces a safe floor for a constrained package (`hpack>=4.2`); all
+constraints are kept for now.
+
+- `pillow` floor raised to `>=13.0.0`: 12.3.0 is affected by numerous advisories
+  fixed in 13.0.0. The table above records the original change.
+- No fixed release exists yet for `pillow` 13.0.0 (CVE-2026-137940, ImageMath
+  crash) or `orjson` 3.13.0 (PYSEC-2026-4403 to -4406). `orjson` is now only
+  pulled in by `arize-phoenix`; the LangChain packages moved to `meteorjson`.
+
 ## Removal checklist for a later release
 
 Review these constraints during future dependency upgrades. Do **not** remove

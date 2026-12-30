@@ -1,6 +1,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from qdrant_client import models
 
 from agent.utils.config import Config
 from agent.utils.vdb import (
@@ -33,7 +34,8 @@ def test_initialize_vector_db_not_exists(mock_load_conn):
 
     mock_client.collection_exists.assert_called_with(collection_name="test_coll")
     mock_client.create_collection.assert_called_once()
-    mock_client.set_sparse_model.assert_called_with(embedding_model_name="Qdrant/bm25")
+    sparse_config = mock_client.create_collection.call_args.kwargs["sparse_vectors_config"]
+    assert sparse_config["fast-sparse-bm25"].modifier == models.Modifier.IDF
 
 @patch("agent.utils.vdb.QdrantVectorStore")
 @patch("agent.utils.vdb.FastEmbedSparse")
