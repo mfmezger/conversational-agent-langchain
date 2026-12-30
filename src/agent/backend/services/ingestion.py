@@ -18,9 +18,10 @@ class InvalidFileNameError(ValueError):
 def validate_file_name(name: str) -> None:
     """Accept only plain file names, so that an upload cannot be written outside its folder.
 
+    Names with a leading dot are rejected too: the document loader skips hidden files, so their text would be lost.
     The name is rejected instead of changed because it identifies the document later, for example when deleting it.
     """
-    if name in {"", ".", ".."} or any(char in name for char in "/\\\0"):
+    if not name or name.startswith(".") or any(char in name for char in "/\\\0"):
         msg = f"Invalid file name: {name!r}"
         raise InvalidFileNameError(msg)
 
@@ -51,7 +52,7 @@ def ingest_files(files: Sequence[tuple[str, bytes]], collection_name: str, file_
     """
     for name, _ in files:
         validate_file_name(name)
-        if not name.endswith(file_ending):
+        if not name.lower().endswith(file_ending.lower()):
             msg = f"{name!r} does not end with {file_ending!r}."
             raise InvalidFileNameError(msg)
     if len({name for name, _ in files}) < len(files):
