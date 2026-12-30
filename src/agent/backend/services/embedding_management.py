@@ -79,7 +79,7 @@ class EmbeddingManagement:
             msg = f"Already in the collection: {', '.join(sorted(old_points))}"
             raise DocumentExistsError(msg)
 
-        docs = loader.load_and_split(splitter)
+        docs = [doc for doc in loader.load_and_split(splitter) if doc.page_content.strip()]
 
         logger.info(f"Loaded {len(docs)} documents.")
         sources = {Path(doc.metadata["source"]).name for doc in docs}
